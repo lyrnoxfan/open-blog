@@ -309,7 +309,8 @@ SELECT * FROM comment
 WHERE
   (?1 OR url = ?2) AND
   NOT isSpam AND
-  (?3 OR rid = "") AND
+  (?3 OR rid = "")
+ORDER BY created DESC
 LIMIT ?4
 `.trim()))
   }
@@ -989,15 +990,15 @@ async function getRecentComments (event) {
     if (event.pageSize > 100) event.pageSize = 100
     let result
     if (event.urls && event.urls.length) {
-      result = await db.recentCommentsByUrlQuery.bind(
-        1, '', event.includeReply, event.pageSize || 10
-      ).all()
-    } else {
       result = (await Promise.all(event.urls.map(
         (url) => db.recentCommentsByUrlQuery.bind(
           0, url, event.includeReply, event.pageSize || 10
         ).all()
       ))).flat()
+    } else {
+      result = await db.recentCommentsByUrlQuery.bind(
+        1, '', event.includeReply, event.pageSize || 10
+      ).all()
     }
     res.data = result.map((comment) => {
       return {
