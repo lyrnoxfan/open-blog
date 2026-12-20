@@ -11,4 +11,4 @@ npx wrangler r2 bucket create twikoo
 npm run deploy
 ```
 
-完整步骤见仓库根目录 README 的「评论（Twikoo）」一节。
+完整步骤见仓库根目录 `docs/DEPLOYMENT.md` 的「2. Twikoo 评论后端」一节。

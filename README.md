@@ -4,7 +4,8 @@
 
 一套完整、可自托管的私人中文博客：Astro 静态站 + Cloudflare Pages Functions 访问控制与写作台 + Twikoo 评论后端 + 原生 Android 离线写作 App。
 
-![License](https://img.shields.io/badge/License-MIT-green)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+![CI](https://github.com/lyrnoxfan/open-blog/actions/workflows/ci.yml/badge.svg)
 ![Astro](https://img.shields.io/badge/Astro-7-BC52EE?logo=astro&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
@@ -111,6 +112,18 @@ npm run deploy
 
 </details>
 
+## 🧪 测试与质量
+
+```bash
+cd web
+pnpm lint          # ESLint
+pnpm test          # 32 条 node:test 单元测试
+pnpm test:browser  # Playwright 浏览器回归（需先 npx playwright install chromium）
+pnpm test:build    # 合成文章 → 完整构建 → 产物断言
+```
+
+GitHub Actions（`.github/workflows/ci.yml`）在每次 push / PR 时跑 `pnpm lint`、`pnpm test`、`pnpm build`。
+
 ## 📂 目录结构
 
 ```text
@@ -121,9 +134,14 @@ open-blog/
 │   └── src/          components/ layouts/ pages/ styles/、data/blog/ 文章、config.ts
 ├── twikoo/       Twikoo 评论后端（Cloudflare Workers + D1 + R2）
 ├── android/      Android 离线写作 App（Java）
-└── docs/         预览截图
+└── docs/         预览截图与架构 / 部署文档
 ```
+
+## 🤝 参与 / 文档
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ## 📄 许可 / 致谢
 
-MIT。Twikoo 前端版权归 iMaeGoo（`web/public/vendor/twikoo/2.0.17/LICENSE`），`twikoo/` 后端来自 twikoo-cloudflare（Tao Xin、Mingy），均为 MIT 许可。
+[MIT](LICENSE)。Twikoo 前端版权归 iMaeGoo（`web/public/vendor/twikoo/2.0.17/LICENSE`），`twikoo/` 后端来自 twikoo-cloudflare（Tao Xin、Mingy），均为 MIT 许可。
