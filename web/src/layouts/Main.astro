@@ -34,6 +34,10 @@ const backUrl = Astro.url.pathname;
   // 记住列表页地址，文章页的「返回」会回到这里
   const main = document.querySelector<HTMLElement>("#main-content");
   if (main?.dataset.backurl) {
-    sessionStorage.setItem("backUrl", main.dataset.backurl);
+    try {
+      sessionStorage.setItem("backUrl", main.dataset.backurl);
+    } catch {
+      // Optional navigation memory must not interrupt the page.
+    }
   }
 </script>

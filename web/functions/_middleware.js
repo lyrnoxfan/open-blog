@@ -22,18 +22,39 @@ function secretBytes(secret) {
   return encoder.encode(secret);
 }
 
-async function hmacKey(secret) {
-  return crypto.subtle.importKey(
-    "raw",
-    secretBytes(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"]
-  );
+// 每个 isolate 里 secret 固定，importKey 的产物可以复用，别每个静态资源请求都重新 import。
+const hmacKeyCache = new Map();
+function hmacKey(secret) {
+  let key = hmacKeyCache.get(secret);
+  if (!key) {
+    key = crypto.subtle.importKey(
+      "raw",
+      secretBytes(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign", "verify"]
+    );
+    hmacKeyCache.set(secret, key);
+  }
+  return key;
 }
 
-async function createSession(expires, secret) {
-  const payload = `v1:${expires}`;
+// 口令指纹：签名内容带上 SITE_PASSWORD 的 SHA-256 前 8 字节，
+// 改口令后已签发的总站/访客会话全部自动失效（无需更换 SESSION_SECRET）。
+const fingerprintCache = new Map();
+async function passwordFingerprint(password) {
+  const cached = fingerprintCache.get(password);
+  if (cached) return cached;
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", encoder.encode(`blog-session-pw:${password}`))
+  );
+  const fingerprint = toBase64Url(digest.slice(0, 8));
+  fingerprintCache.set(password, fingerprint);
+  return fingerprint;
+}
+
+async function createSession(expires, secret, fp) {
+  const payload = `v1:${expires}:${fp}`;
   const key = await hmacKey(secret);
   const sig = new Uint8Array(
     await crypto.subtle.sign("HMAC", key, encoder.encode(payload))
@@ -41,7 +62,7 @@ async function createSession(expires, secret) {
   return `${expires}.${toBase64Url(sig)}`;
 }
 
-async function validSession(token, secret) {
+async function validSession(token, secret, fp) {
   if (!token) return false;
   const dot = token.indexOf(".");
   if (dot <= 0) return false;
@@ -57,7 +78,7 @@ async function validSession(token, secret) {
       "HMAC",
       key,
       fromBase64Url(token.slice(dot + 1)),
-      encoder.encode(`v1:${expires}`)
+      encoder.encode(`v1:${expires}:${fp}`)
     );
   } catch {
     return false;
@@ -66,15 +87,15 @@ async function validSession(token, secret) {
 
 // 访客分站会话：同一个 cookie 名、同一把密钥，但签名内容前缀不同（g1:），
 // 以 "g" 开头的令牌 validSession 解析不出数字直接拒绝，访客令牌无法冒充总站会话。
-async function createGuestSession(expires, secret) {
+async function createGuestSession(expires, secret, fp) {
   const key = await hmacKey(secret);
   const sig = new Uint8Array(
-    await crypto.subtle.sign("HMAC", key, encoder.encode(`g1:${expires}`))
+    await crypto.subtle.sign("HMAC", key, encoder.encode(`g1:${expires}:${fp}`))
   );
   return `g${expires}.${toBase64Url(sig)}`;
 }
 
-async function validGuestSession(token, secret) {
+async function validGuestSession(token, secret, fp) {
   if (!token || token[0] !== "g") return false;
   const dot = token.indexOf(".");
   if (dot <= 1) return false;
@@ -88,7 +109,7 @@ async function validGuestSession(token, secret) {
       "HMAC",
       key,
       fromBase64Url(token.slice(dot + 1)),
-      encoder.encode(`g1:${expires}`)
+      encoder.encode(`g1:${expires}:${fp}`)
     );
   } catch {
     return false;
@@ -170,9 +191,22 @@ async function isBanned(env, ip) {
 // 已存在的 ban:<ip> 永封记录仍然生效。
 const FAIL_LIMIT = 5;
 const LOCK_SECONDS = 24 * 60 * 60;
+// KV 的 get→put 无原子性，同一 isolate 的并发计数可能互相覆盖；
+// 先用 isolate 内同步计数补一层（跨 isolate 的严格原子性仍需 Durable Object）。
+const localFailures = new Map();
+const localLocks = new Map();
+
+function localIsLocked(ip) {
+  const until = localLocks.get(ip);
+  if (!until) return false;
+  if (until > Date.now()) return true;
+  localLocks.delete(ip);
+  return false;
+}
 
 async function isLocked(env, ip) {
   if (!ip || !env.AUTH_BANS) return false;
+  if (localIsLocked(ip)) return true;
   try {
     return (await env.AUTH_BANS.get(`lock:${ip}`)) !== null;
   } catch {
@@ -182,10 +216,14 @@ async function isLocked(env, ip) {
 
 async function recordFailure(env, ip) {
   if (!ip || !env.AUTH_BANS) return;
+  const hour = Math.floor(Date.now() / 3_600_000);
+  const record = localFailures.get(ip);
+  const localCount = record && record.hour === hour ? record.count + 1 : 1;
+  localFailures.set(ip, { hour, count: localCount });
+  if (localCount >= FAIL_LIMIT) localLocks.set(ip, Date.now() + LOCK_SECONDS * 1000);
   try {
-    const hour = Math.floor(Date.now() / 3_600_000);
     const key = `fail:${ip}:${hour}`;
-    const count = Number((await env.AUTH_BANS.get(key)) || 0) + 1;
+    const count = Math.max(Number((await env.AUTH_BANS.get(key)) || 0) + 1, localCount);
     await env.AUTH_BANS.put(key, String(count), { expirationTtl: 7200 });
     if (count >= FAIL_LIMIT) {
       await env.AUTH_BANS.put(`lock:${ip}`, new Date().toISOString(), {
@@ -197,8 +235,8 @@ async function recordFailure(env, ip) {
   }
 }
 
-// 访客分站的静态文件在 /__guest/ 下；与总站共用的公共媒体（图片/视频等）分站不重复存放，
-// 找不到时回退到总站同路径。文章 OG 图（/index.png）不回退，避免隐藏文章的封面图被取到。
+// 访客分站的静态文件全部在 /__guest/ 下。分站构建只保留访客可见页面实际引用到的媒体，
+// 中间件绝不回退到总站同路径：否则隐藏文章里的图片/视频，访客知道网址就能拿到。
 const GUEST_PREFIX = "/__guest";
 async function serveGuest(request, env, url) {
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -206,15 +244,7 @@ async function serveGuest(request, env, url) {
   }
   const target = new URL(url);
   target.pathname = GUEST_PREFIX + url.pathname;
-  let response = await env.ASSETS.fetch(new Request(target, request));
-  if (
-    response.status === 404 &&
-    !url.pathname.startsWith("/_astro/") &&
-    !url.pathname.endsWith("/index.png") &&
-    STATIC_MEDIA.test(url.pathname)
-  ) {
-    response = await env.ASSETS.fetch(new Request(url, request));
-  }
+  const response = await env.ASSETS.fetch(new Request(target, request));
   const headers = new Headers(response.headers);
   // 目录补斜杠等跳转：去掉内部前缀，访客看到的网址与总站一致
   const location = headers.get("Location");
@@ -225,8 +255,11 @@ async function serveGuest(request, env, url) {
       headers.set("Location", `${loc.pathname}${loc.search}${loc.hash}`);
     }
   }
-  headers.set("Cache-Control", cacheControlFor(url.pathname, response.status));
+  headers.set("Cache-Control", cacheControlFor(url.pathname, response.status, headers.get("Content-Type")));
   headers.set("Strict-Transport-Security", HSTS);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("X-Frame-Options", "DENY");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -261,23 +294,21 @@ function loginPage(returnTo, error = "") {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
 <title>凭口令入 | My Blog · 藤笺</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Noto+Serif+SC:wght@500;700&family=Oooh+Baby&display=swap" rel="stylesheet">
+<!-- 不再同步引用 Google Fonts（国内加载不了，会卡住首屏）：登录页只用系统字体 -->
 <style>
 /* 藤笺令牌副本：与 src/styles/tokens.css 保持一致 */
-:root{color-scheme:light;--paper:#f3ebdf;--surface:#fffaf3;--ink:#26221d;--ink-soft:#5f574d;--ink-faint:#8a7f72;--rule:#e2d6c4;--rule-strong:#d0c1ab;--wisteria:#67498f;--wisteria-deep:#523677;--wisteria-soft:#e7ddf0;--seal:#a13f04;--tape:rgba(196,176,222,.55);--error:#b3261e;
---w0:#5d4291;--w1:#7b5fb3;--w2:#9a82c9;--w3:#bba9dd;--w4:#dcd0ee;--bud:#c9cfae;--vine:#7a6a58;--leaf:#7c8c63;--leaf-2:#9aa97f;
+:root{color-scheme:light;--paper:#faf6ef;--surface:#fffdf9;--ink:#1e293b;--ink-soft:#475569;--ink-faint:#66788d;--rule:#dfe5eb;--rule-strong:#c3ccd6;--wisteria:#67498f;--wisteria-deep:#523677;--wisteria-soft:#e7ddf0;--seal:#b02a3c;--tape:rgba(196,176,222,.55);--error:#b3261e;
+--w0:#5d4291;--w1:#7b5fb3;--w2:#9a82c9;--w3:#bba9dd;--w4:#dcd0ee;--bud:#bcc8b4;--vine:#667085;--leaf:#6e8f71;--leaf-2:#93ac97;
 --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong",Georgia,serif;--sans:system-ui,-apple-system,"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
 font-family:var(--sans)}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#1f1810;--paper-deep:#271e15;--surface:#2a2017;--ink:#ece1cc;--ink-soft:#b6a78f;--ink-faint:#847561;--rule:#382c20;--rule-strong:#4a3a2b;--wisteria:#b8a3df;--wisteria-deep:#cab6f0;--wisteria-soft:#3a2f3f;--wisteria-mist:#2b2326;--seal:#d9884a;--seal-soft:#432e1d;--tape:rgba(170,150,200,.28);--error:#f2a093;--candle:rgba(255,200,120,.06);--lines:rgba(217,136,74,.07);--w0:#7a6db0;--w1:#8e7cbf;--w2:#8676b3;--w3:#6b5f93;--w4:#4d456b;--bud:#4c523c;--vine:#5a4c3b;--leaf:#576245;--leaf-2:#475033}}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#171411;--paper-deep:#211c17;--surface:#231d18;--ink:#ece1cc;--ink-soft:#b6a78f;--ink-faint:#847561;--rule:#382c20;--rule-strong:#4a3a2b;--wisteria:#b8a3df;--wisteria-deep:#cab6f0;--wisteria-soft:#3a2f3f;--wisteria-mist:#2b2326;--seal:#d9884a;--seal-soft:#432e1d;--tape:rgba(170,150,200,.28);--error:#f2a093;--candle:rgba(255,200,120,.06);--lines:rgba(217,136,74,.07);--w0:#7a6db0;--w1:#8e7cbf;--w2:#8676b3;--w3:#6b5f93;--w4:#4d456b;--bud:#4c523c;--vine:#5a4c3b;--leaf:#576245;--leaf-2:#475033}}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased}
 .wrap{width:min(92vw,400px);text-align:center}
 .dateline{margin:0 0 10px;font-family:"Caveat",var(--serif);font-size:22px;color:var(--ink-soft)}
-.card{position:relative;margin-top:26px;padding:36px 26px 26px;border-radius:20px;text-align:center;background:var(--surface);border:1px solid var(--rule);box-shadow:0 2px 3px rgba(111,101,85,.08),0 14px 30px -18px rgba(35,34,31,.3)}
-.card::before{content:"";position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(-2.5deg);width:88px;height:20px;border-radius:2px;background:var(--tape);box-shadow:0 1px 2px rgba(111,101,85,.15)}
+.card{position:relative;margin-top:26px;padding:36px 26px 26px;border-radius:20px;text-align:center;background:var(--surface);border:1px solid var(--rule);box-shadow:0 2px 3px rgba(30,41,59,.08),0 14px 30px -18px rgba(15,23,42,.3)}
+.card::before{content:"";position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(-2.5deg);width:88px;height:20px;border-radius:2px;background:var(--tape);box-shadow:0 1px 2px rgba(30,41,59,.15)}
 .card::after{content:"";position:absolute;inset:6px;border:1px solid color-mix(in srgb,var(--seal) 22%,transparent);border-radius:15px;pointer-events:none}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;letter-spacing:.24em;color:var(--ink-soft);font-weight:600;text-transform:uppercase}
 .eyebrow::before{content:"爱";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:4px;background:var(--seal);color:var(--paper);font-family:var(--serif);font-size:13px;letter-spacing:0;transform:rotate(-4deg)}
@@ -334,11 +365,11 @@ function logoutPage() {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>退出登录 · 藤笺</title>
 <style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3ebdf;color:#26221d;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-main{max-width:320px;margin:16px;padding:32px 28px;background:#fbf7ee;border:1px solid #ddd0ba;border-radius:16px;text-align:center}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#faf6ef;color:#1e293b;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:320px;margin:16px;padding:32px 28px;background:#fffdf9;border:1px solid #dfe5eb;border-radius:16px;text-align:center}
 h1{font-size:20px;margin:0 0 8px}
-p{margin:0 0 20px;font-size:14px;line-height:1.7;color:#5c5546}
-button{width:100%;height:44px;border:0;border-radius:999px;background:#a94432;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+p{margin:0 0 20px;font-size:14px;line-height:1.7;color:#475569}
+button{width:100%;height:44px;border:0;border-radius:999px;background:#b02a3c;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
 a{display:inline-block;margin-top:14px;font-size:14px;color:#67498f}
 </style>
 </head>
@@ -358,16 +389,44 @@ a{display:inline-block;margin-top:14px;font-size:14px;color:#67498f}
 // 仅加 HSTS，不含 includeSubDomains/preload，避免影响 example.com 其他子域
 const HSTS = "max-age=31536000";
 
-// 登录后的缓存策略（只影响浏览器缓存，始终 private，CDN 不缓存；鉴权逻辑不变）：
-// - /_astro/* 文件名带内容哈希，可长期缓存
-// - 图片/视频/音频/字体：一天
-// - 其余（HTML、API、RSS、搜索索引等）保持 no-store
-const STATIC_MEDIA = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|mov|mp3|woff2?)$/i;
-function cacheControlFor(pathname, status) {
-  // 206（视频拖动的分段响应）与 304（重新验证）沿用对应资源的缓存策略
-  if (status !== 200 && status !== 206 && status !== 304) return "private, no-store";
-  if (pathname.startsWith("/_astro/")) return "private, max-age=31536000, immutable";
-  if (!pathname.startsWith("/api/") && STATIC_MEDIA.test(pathname)) return "private, max-age=86400";
+// 缓存策略（总站与访客分站共用同一个源、同一个浏览器缓存，必须按「两站是否一致」来分）：
+// - HTML、API、/pagefind/ 等：private, no-store（会话相关）。
+// - 一年 immutable 只给「两站完全一致、且不含文章内容」的文件：
+//   /_astro/ 下带哈希的 JS/CSS/字体，以及 /vendor/twikoo/<版本号>/ 下的文件。
+// - 所有媒体（/uploads/*、根目录图片/视频、/_astro/ 与 /_img/ 下的图片变体等）：
+//   private, no-cache —— 浏览器可以留副本，但每次使用前必须带 ETag 回源校验。
+//   访客会话回源时中间件只查 /__guest/，总站独有的媒体直接 404，
+//   因此即使同一浏览器之前以总站身份看过，访客也拿不到（命中缓存也要先过校验）。
+// - 仅退出发 Clear-Site-Data: "cache"；登录保留当前 no-cache 媒体的回源鉴权。
+//   此策略不会追溯刷新旧版本曾发送的 fresh/immutable 缓存。
+const IMMUTABLE_FONT_PATH =
+  /^\/_astro\/(?:fonts\/[0-9a-f]{16,}|[^/]+\.[A-Za-z0-9_-]{8,})\.woff2$/;
+const HASHED_ASTRO_CODE =
+  /^\/_astro\/[^/]+\.[A-Za-z0-9_-]{8,}\.(?:js|mjs|css)$/;
+const VERSIONED_VENDOR = /^\/vendor\/twikoo\/\d+\.\d+\.\d+\/[^/]+\.(?:js|css)$/;
+const STATIC_MEDIA = /\.(?:avif|gif|jpe?g|png|svg|webp|ico|mp4|webm|mov|mp3|ogg|wav|pdf)$/i;
+const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
+const FONT_CACHE_CONTROL = IMMUTABLE_CACHE_CONTROL;
+const MEDIA_CACHE_CONTROL = "private, no-cache";
+function cacheControlFor(pathname, status, contentType) {
+  const type = contentType || "";
+  // 只缓存成功响应（304 与 200 同策略，否则校验后会把已存副本改成 no-store）；
+  // HTML（含登录页/404 页）一律不缓存
+  if ((status !== 200 && status !== 206 && status !== 304) || /^text\/html/i.test(type)) {
+    return "private, no-store";
+  }
+  if (/\.woff2$/i.test(pathname)) {
+    return IMMUTABLE_FONT_PATH.test(pathname) &&
+      (status === 304 || /^(?:font\/woff2|application\/font-woff2)(?:;|$)/i.test(type))
+      ? FONT_CACHE_CONTROL
+      : "private, no-store";
+  }
+  if (HASHED_ASTRO_CODE.test(pathname) || VERSIONED_VENDOR.test(pathname)) {
+    return IMMUTABLE_CACHE_CONTROL;
+  }
+  if (STATIC_MEDIA.test(pathname)) {
+    return MEDIA_CACHE_CONTROL;
+  }
   return "private, no-store";
 }
 
@@ -378,7 +437,7 @@ function html(html, status = 200, extraHeaders = {}) {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store, private",
       // Cloudflare Web Analytics 会自动往页面里注入统计脚本：放行它（script-src）和本域上报端点 /cdn-cgi/rum（connect-src 'self'）
-      "Content-Security-Policy": "default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
@@ -401,14 +460,28 @@ export async function onRequest({ request, env, next, data }) {
   }
 
   const ip = clientIp(request);
-  if (await isBanned(env, ip)) {
+  const fp = await passwordFingerprint(password);
+  const token = cookie(request, COOKIE_NAME);
+  const isMain = await validSession(token, sessionSecret, fp);
+  const isGuest = !isMain && (await validGuestSession(token, sessionSecret, fp));
+
+  // 封禁名单：登录提交、未登录请求、以及所有 /api/*（含 /api/admin/* 与 /api/twikoo）
+  // 一律查 KV，被封 IP 即使持有旧会话也返回 403；已登录会话访问静态资源/页面时跳过，
+  // 避免每个字体分片 / 图片都多一次 KV 读取。
+  const mustCheckBan =
+    url.pathname === "/__auth" ||
+    url.pathname === "/api" ||
+    url.pathname.startsWith("/api/") ||
+    (!isMain && !isGuest);
+  if (mustCheckBan && (await isBanned(env, ip))) {
     return bannedResponse();
   }
 
   if (url.pathname === "/__logout") {
     if (request.method === "POST") {
       const origin = request.headers.get("Origin");
-      if (origin && origin !== url.origin) {
+      const fetchSite = request.headers.get("Sec-Fetch-Site");
+      if (origin !== url.origin || (fetchSite && fetchSite !== "same-origin")) {
         return new Response("Forbidden", {
           status: 403,
           headers: { "Cache-Control": "no-store" },
@@ -419,11 +492,20 @@ export async function onRequest({ request, env, next, data }) {
         headers: {
           Location: "/",
           "Set-Cookie": `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
+          // Cache only: never clear localStorage/IndexedDB (unsent drafts).
+          // Supporting HTTPS browsers evict old pre-fix cached media for this
+          // origin. Unsupported browsers require manual site-cache removal.
+          "Clear-Site-Data": '"cache"',
           "Cache-Control": "no-store",
         },
       });
     }
-    return html(logoutPage());
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD, POST", "Cache-Control": "no-store" } });
+    }
+    // no-referrer makes a native POST's Origin opaque in Chromium.
+    // Keep strict POST origin checks, fix the form's referrer policy instead.
+    return html(logoutPage(), 200, { "Referrer-Policy": "same-origin" });
   }
 
   if (url.pathname === "/__auth") {
@@ -431,7 +513,7 @@ export async function onRequest({ request, env, next, data }) {
       return new Response(null, { status: 303, headers: { Location: "/" } });
     }
 
-    // 挡跨站伪造的登录提交：否则任何外站页面都能替访客提交错误口令，让访客 IP 被一次性永封。
+    // 挡跨站伪造的登录提交：否则外站页面可替访客提交错误口令，污染失败计数。
     // 用 Sec-Fetch-Site 而不是 Origin：登录页是 no-referrer，同源表单提交的 Origin 也是 "null"。
     // 本站提交为 same-origin，原生 App / 老浏览器不带此头，均不受影响；被挡的请求不计入封禁。
     const fetchSite = request.headers.get("Sec-Fetch-Site");
@@ -439,7 +521,17 @@ export async function onRequest({ request, env, next, data }) {
       return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
     }
 
-    const form = await request.formData();
+    const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    if (!["application/x-www-form-urlencoded", "multipart/form-data"].includes(contentType)) {
+      return new Response("Unsupported Media Type", { status: 415, headers: { "Cache-Control": "no-store" } });
+    }
+    let form;
+    try { form = await request.formData(); } catch {
+      return new Response("Invalid form", { status: 400, headers: { "Cache-Control": "no-store" } });
+    }
+    if (typeof form.get("password") !== "string" || (form.has("returnTo") && typeof form.get("returnTo") !== "string")) {
+      return new Response("Invalid form fields", { status: 400, headers: { "Cache-Control": "no-store" } });
+    }
     const submitted = String(form.get("password") || "");
     const returnTo = safeReturnTo(String(form.get("returnTo") || "/"), url.origin);
 
@@ -452,29 +544,35 @@ export async function onRequest({ request, env, next, data }) {
 
     // 口令错误（或该 IP 处于限速期）：不提示，发访客会话进分站
     const expires = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE;
-    const token = toMain
-      ? await createSession(expires, sessionSecret)
-      : await createGuestSession(expires, sessionSecret);
+    const sessionToken = toMain
+      ? await createSession(expires, sessionSecret, fp)
+      : await createGuestSession(expires, sessionSecret, fp);
 
     return new Response(null, {
       status: 303,
       headers: {
         Location: returnTo,
-        "Set-Cookie": `${COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
+        "Set-Cookie": `${COOKIE_NAME}=${sessionToken}; Path=/; Max-Age=${SESSION_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
+        // 登录响应不带 Clear-Site-Data。曾报告 303/cookie 冲突，但隔离浏览器未复现因果。
+        // 媒体已是 private, no-cache（每次带 ETag 回源校验），
+        // 访客回源只查 /__guest/；历史 fresh 缓存的迁移边界见上方说明。
         "Cache-Control": "no-store",
       },
     });
   }
 
-  if (await validSession(cookie(request, COOKIE_NAME), sessionSecret)) {
+  if (isMain) {
     // Pages Functions below the middleware must still explicitly require this
     // marker. This gives sensitive API routes defence in depth instead of
     // relying only on their position in the routing tree.
     data.authenticated = true;
     const response = await next();
     const headers = new Headers(response.headers);
-    headers.set("Cache-Control", cacheControlFor(url.pathname, response.status));
+    headers.set("Cache-Control", cacheControlFor(url.pathname, response.status, headers.get("Content-Type")));
     headers.set("Strict-Transport-Security", HSTS);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Referrer-Policy", "no-referrer");
+    headers.set("X-Frame-Options", "DENY");
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -482,8 +580,24 @@ export async function onRequest({ request, env, next, data }) {
     });
   }
 
-  if (await validGuestSession(cookie(request, COOKIE_NAME), sessionSecret)) {
-    // 访客只能拿到分站静态文件：不进入 next()，写作台与 /api/* 均不可达
+  if (isGuest) {
+    // 访客唯一能进入的 Function：评论代理（只放行访客可见文章的评论，见 functions/api/twikoo.js）
+    if (url.pathname === "/api/twikoo") {
+      data.guest = true;
+      const response = await next();
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("Strict-Transport-Security", HSTS);
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("Referrer-Policy", "no-referrer");
+      headers.set("X-Frame-Options", "DENY");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    // 其余只能拿到分站静态文件：不进入 next()，写作台与其他 /api/* 均不可达
     return serveGuest(request, env, url);
   }
 

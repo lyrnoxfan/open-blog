@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+overrides:
+  'mdast-util-to-hast@13.2.0': 13.2.1
+  'picomatch@2.3.1': 2.3.2
+  'source-map-js@1.2.1': 1.2.2
+  'fflate@0.7.3': 0.7.5
+  'fflate@0.7.4': 0.7.5

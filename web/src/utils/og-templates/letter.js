@@ -4,13 +4,13 @@ import loadGoogleFonts from "../loadGoogleFont";
 
 // 与 tokens.css 浅色令牌一致（satori 不支持 CSS 变量，这里写死）
 const C = {
-  paper: "#f3ebdf",
-  surface: "#fffaf3",
-  ink: "#26221d",
-  soft: "#5f574d",
-  rule: "#e2d6c4",
+  paper: "#faf6ef",
+  surface: "#fffdf9",
+  ink: "#1e293b",
+  soft: "#475569",
+  rule: "#dfe5eb",
   wisteria: "#67498f",
-  seal: "#a13f04",
+  seal: "#b02a3c",
   tape: "rgba(196,176,222,0.6)",
 };
 

@@ -1,3 +1,4 @@
+import { parseHiddenList } from "./_hidden-list.js";
 import { apiError, apiJson, articlePath, authorize, base64Utf8, github, resolveBranch, utf8Base64 } from "./_github.js";
 
 // 「对访客隐藏」名单：只影响访客分站的构建，总站照常显示全部文章。
@@ -12,8 +13,8 @@ function slugOf(value) {
 async function readList(context, branch) {
   try {
     const file = await github(context, `/contents/${encodeURIComponent(LIST_PATH)}?ref=${encodeURIComponent(branch)}`);
-    const data = JSON.parse(utf8Base64(file.content || ""));
-    const hidden = Array.isArray(data?.hidden) ? data.hidden.map(String) : [];
+    if (file.type !== "file" || file.encoding !== "base64" || !file.sha) throw new Error("隐藏名单文件异常，未提交");
+    const hidden = parseHiddenList(utf8Base64(file.content || ""));
     return { sha: file.sha, hidden };
   } catch (error) {
     if (error.status === 404) return { sha: null, hidden: [] };

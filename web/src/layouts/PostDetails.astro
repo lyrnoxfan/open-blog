@@ -9,6 +9,7 @@ import BackToTopButton from "@/components/BackToTopButton.astro";
 import ReadingProgress from "@/components/ReadingProgress.astro";
 import PostToc from "@/components/PostToc.astro";
 import ArticleEnhance from "@/components/ArticleEnhance.astro";
+import ReadingSettings from "@/components/ReadingSettings.astro";
 import { getPath } from "@/utils/getPath";
 import { slugifyStr } from "@/utils/slugify";
 import { displayTag } from "@/utils/displayTag";
@@ -97,13 +98,18 @@ const minutes = readingTime(post.body ?? "");
   <BackButton />
   <main id="main-content" class="app-layout pb-12" data-pagefind-body>
     <header class="post-head rise">
-      <p class="post-meta" data-pagefind-ignore>
-        <Datetime {pubDatetime} {timezone} />
-        <span class="sep" aria-hidden="true"></span>
-        <span class="tabular-nums">{wordCount.toLocaleString("zh-CN")} 字</span>
-        <span class="sep" aria-hidden="true"></span>
-        <span>约 {minutes} 分钟</span>
-      </p>
+      <div class="post-meta-row">
+        <p class="post-meta" data-pagefind-ignore>
+          <Datetime {pubDatetime} {timezone} />
+          <span class="sep" aria-hidden="true"></span>
+          <span class="tabular-nums"
+            >{wordCount.toLocaleString("zh-CN")} 字</span
+          >
+          <span class="sep" aria-hidden="true"></span>
+          <span>约 {minutes} 分钟</span>
+        </p>
+        <ReadingSettings />
+      </div>
       <h1
         class="post-h1"
         style={{ viewTransitionName: transitionName(post.id) }}
@@ -132,6 +138,7 @@ const minutes = readingTime(post.body ?? "");
 
     <div class="post-sign" data-pagefind-ignore>
       <EditPost {hideEditPost} {post} class="text-sm" />
+      <button type="button" id="share-post" class="share-btn">分享</button>
       <span class="signature">
         — {SITE.author}
         <span class="seal seal-outline text-sm" aria-hidden="true">
@@ -212,6 +219,13 @@ const minutes = readingTime(post.body ?? "");
   .post-head {
     padding-block: 1rem 0.5rem;
   }
+  .post-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 0.75rem;
+  }
   .post-meta {
     display: flex;
     flex-wrap: wrap;
@@ -235,6 +249,8 @@ const minutes = readingTime(post.body ?? "");
     font-weight: 600;
     line-height: 1.35;
     letter-spacing: 0.02em;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   /* 题记：左侧一道藤色细线 */
   .post-lede {
@@ -263,6 +279,23 @@ const minutes = readingTime(post.body ?? "");
   .post-sign .signature {
     margin-inline-start: auto;
     font-size: 1.875rem;
+  }
+  .share-btn {
+    min-height: 2rem;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    background: var(--surface);
+    padding-inline: 0.75rem;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+    letter-spacing: 0.04em;
+    transition:
+      border-color var(--dur) ease,
+      color var(--dur) ease;
+  }
+  .share-btn:hover {
+    border-color: var(--wisteria);
+    color: var(--wisteria);
   }
   .read-again {
     margin: 1.5rem 0 2rem;

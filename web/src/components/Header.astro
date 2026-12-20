@@ -2,6 +2,7 @@
 import IconMoon from "@/assets/icons/IconMoon.svg";
 import IconSunHigh from "@/assets/icons/IconSunHigh.svg";
 import IconRss from "@/assets/icons/IconRss.svg";
+import IconSearch from "@/assets/icons/IconSearch.svg";
 import { SITE } from "@/config";
 
 const { pathname } = Astro.url;
@@ -16,7 +17,11 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
   径至正文
 </a>
 <header class="site-head app-layout">
-  <a href="/" class="brand" aria-label={`${SITE.seal} · ${SITE.title}，返回首页`}>
+  <a
+    href="/"
+    class="brand"
+    aria-label={`${SITE.seal} · ${SITE.title}，返回首页`}
+  >
     <span class="seal">{SITE.seal}</span>
     <span class="brand-name">
       My Blog<span class="brand-sub"> · 藤笺</span>
@@ -30,6 +35,15 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
     >
       关于
     </a>
+    <button
+      type="button"
+      id="command-open"
+      class="site-icon"
+      title="快速跳转 (Ctrl / ⌘ K)"
+      aria-label="打开快速跳转"
+    >
+      <IconSearch class="size-5" aria-hidden="true" />
+    </button>
     <a href="/rss.xml" class="site-icon site-rss" title="订阅">
       <IconRss class="size-5" aria-hidden="true" />
       <span class="sr-only">订阅</span>
@@ -41,7 +55,6 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
         class="site-icon relative"
         title="昼夜互换"
         aria-label="切换昼夜模式"
-        aria-live="polite"
       >
         <IconMoon class="absolute size-5 scale-100 rotate-0 transition-transform duration-300 dark:scale-0 dark:-rotate-90" />
         <IconSunHigh class="absolute size-5 scale-0 rotate-90 transition-transform duration-300 dark:scale-100 dark:rotate-0" />
@@ -66,6 +79,8 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
     }
   }
   .brand {
+    min-width: 0;
+    white-space: nowrap;
     display: flex;
     min-height: 2.75rem;
     align-items: center;
@@ -91,12 +106,14 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
     font-weight: 500;
   }
   .site-nav {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 0.25rem;
     font-size: 0.9375rem;
   }
   .site-link {
+    white-space: nowrap;
     display: inline-flex;
     min-height: 2.75rem;
     align-items: center;
@@ -121,7 +138,10 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
     height: 2.75rem;
     align-items: center;
     justify-content: center;
+    border: 0;
     border-radius: 999px;
+    background: transparent;
+    padding: 0;
     color: var(--ink-soft);
     transition:
       color var(--dur) ease,
@@ -133,6 +153,14 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
   }
   .site-rss {
     display: none;
+  }
+  @media (width < 400px) {
+    .brand-sub {
+      display: none;
+    }
+    .site-head {
+      gap: 0.5rem;
+    }
   }
   @media (width >= 640px) {
     .site-rss {

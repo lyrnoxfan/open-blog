@@ -32,13 +32,19 @@ const { page } = Astro.props;
         title="翻至某页"
         aria-haspopup="dialog"
         aria-expanded="false"
+        aria-controls="page-jump-popup"
       >
         <b>{page.currentPage}</b>
         <span class="mx-1.5">/</span>
         {page.lastPage}
       </button>
 
-      <div id="page-jump-popup" class="page-pop hidden">
+      <div
+        id="page-jump-popup"
+        class="page-pop hidden"
+        role="dialog"
+        aria-label="翻至某页"
+      >
         <div class="page-pop-inner">
           <label for="page-input" class="sr-only">
             页码
@@ -88,6 +94,13 @@ const { page } = Astro.props;
     if (!trigger || !popup || !input || !goBtn || trigger.dataset.bound) return;
     trigger.dataset.bound = "true";
 
+    const closePopup = (returnFocus = false) => {
+      if (popup.classList.contains("hidden")) return;
+      popup.classList.add("hidden");
+      trigger.setAttribute("aria-expanded", "false");
+      if (returnFocus) trigger.focus();
+    };
+
     // 点击页码数字，显示/隐藏输入框
     trigger.addEventListener("click", e => {
       e.stopPropagation();
@@ -104,9 +117,11 @@ const { page } = Astro.props;
     // 点击页面其他地方隐藏输入框
     document.addEventListener("click", e => {
       if (!popup.contains(e.target) && e.target !== trigger) {
-        popup.classList.add("hidden");
-        trigger.setAttribute("aria-expanded", "false");
+        closePopup();
       }
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") closePopup(true);
     });
 
     // 执行跳转逻辑
@@ -117,7 +132,7 @@ const { page } = Astro.props;
       if (targetPage >= 1 && targetPage <= lastPage) {
         // 跳过当前页
         if (targetPage === currentPage) {
-          popup.classList.add("hidden");
+          closePopup(true);
           return;
         }
 

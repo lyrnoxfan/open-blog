@@ -1,0 +1,218 @@
+---
+/**
+ * 文章阅读设置：字号三档 + 正文衬黑切换，localStorage 持久化。
+ * 设置写到 <html data-reading-size / data-reading-font>，由 prose.css 的规则生效。
+ */
+---
+
+<div id="reading-settings" class="reading-settings">
+  <button
+    type="button"
+    id="rs-toggle"
+    class="rs-toggle"
+    aria-expanded="false"
+    aria-controls="rs-panel"
+  >
+    Aa<span class="sr-only"> 阅读设置</span>
+  </button>
+  <div id="rs-panel" class="rs-panel" hidden>
+    <p class="rs-title">阅读设置</p>
+    <div class="rs-row">
+      <span class="rs-label" id="rs-size-label">字号</span>
+      <div class="rs-group" role="group" aria-labelledby="rs-size-label">
+        <button type="button" class="rs-opt" data-reading-size="small">
+          小
+        </button>
+        <button type="button" class="rs-opt" data-reading-size="normal">
+          标准
+        </button>
+        <button type="button" class="rs-opt" data-reading-size="large">
+          大
+        </button>
+      </div>
+    </div>
+    <div class="rs-row">
+      <span class="rs-label" id="rs-font-label">字体</span>
+      <div class="rs-group" role="group" aria-labelledby="rs-font-label">
+        <button type="button" class="rs-opt" data-reading-font="sans">
+          黑体
+        </button>
+        <button type="button" class="rs-opt" data-reading-font="serif">
+          宋体
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const RS_KEY = "blog-reading";
+  const rsDefaults = { size: "normal", font: "sans" };
+
+  function readReadingPrefs() {
+    try {
+      const value = JSON.parse(localStorage.getItem(RS_KEY) || "null");
+      if (value && typeof value === "object")
+        return {
+          size: ["small", "normal", "large"].includes(value.size)
+            ? value.size
+            : rsDefaults.size,
+          font: ["sans", "serif"].includes(value.font)
+            ? value.font
+            : rsDefaults.font,
+        };
+    } catch {
+      /* 存储不可用时按默认设置 */
+    }
+    return { ...rsDefaults };
+  }
+
+  const readingPrefs = readReadingPrefs();
+  function applyReadingPrefs() {
+    const root = document.documentElement;
+    root.dataset.readingSize = readingPrefs.size;
+    root.dataset.readingFont = readingPrefs.font;
+    document.querySelectorAll<HTMLButtonElement>("[data-reading-size]").forEach(
+      b =>
+        b.setAttribute(
+          "aria-pressed",
+          String(b.dataset.readingSize === readingPrefs.size)
+        )
+    );
+    document.querySelectorAll<HTMLButtonElement>("[data-reading-font]").forEach(
+      b =>
+        b.setAttribute(
+          "aria-pressed",
+          String(b.dataset.readingFont === readingPrefs.font)
+        )
+    );
+  }
+  function saveReadingPrefs() {
+    try {
+      localStorage.setItem(RS_KEY, JSON.stringify(readingPrefs));
+    } catch {
+      /* 存储不可用时只在本次会话生效 */
+    }
+  }
+
+  applyReadingPrefs();
+
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-reading-size]")
+    .forEach(button =>
+      button.addEventListener("click", () => {
+        readingPrefs.size = button.dataset.readingSize || "normal";
+        applyReadingPrefs();
+        saveReadingPrefs();
+      })
+    );
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-reading-font]")
+    .forEach(button =>
+      button.addEventListener("click", () => {
+        readingPrefs.font = button.dataset.readingFont || "sans";
+        applyReadingPrefs();
+        saveReadingPrefs();
+      })
+    );
+
+  const rsToggle = document.getElementById("rs-toggle");
+  const rsPanel = document.getElementById("rs-panel");
+  const rsRoot = document.getElementById("reading-settings");
+  if (rsToggle && rsPanel && rsRoot) {
+    const closeRs = (focusToggle = false) => {
+      rsPanel.hidden = true;
+      rsToggle.setAttribute("aria-expanded", "false");
+      if (focusToggle) rsToggle.focus();
+    };
+    rsToggle.addEventListener("click", e => {
+      e.stopPropagation();
+      const open = rsPanel.hidden;
+      rsPanel.hidden = !open;
+      rsToggle.setAttribute("aria-expanded", String(open));
+      if (open) rsPanel.querySelector<HTMLButtonElement>(".rs-opt")?.focus();
+    });
+    document.addEventListener("click", e => {
+      if (e.target instanceof Node && !rsRoot.contains(e.target)) closeRs();
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !rsPanel.hidden) closeRs(true);
+    });
+  }
+</script>
+
+<style>
+  .reading-settings {
+    position: relative;
+    display: inline-flex;
+    margin-inline-start: auto;
+  }
+  .rs-toggle {
+    min-height: 2rem;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    background: var(--surface);
+    padding-inline: 0.75rem;
+    color: var(--ink-soft);
+    font-family: var(--ff-serif);
+    font-size: 0.875rem;
+    letter-spacing: 0.04em;
+    transition:
+      border-color var(--dur) ease,
+      color var(--dur) ease;
+  }
+  .rs-toggle:hover,
+  .rs-toggle[aria-expanded="true"] {
+    border-color: var(--wisteria);
+    color: var(--wisteria);
+  }
+  .rs-panel {
+    position: absolute;
+    top: calc(100% + 0.45rem);
+    right: 0;
+    z-index: 30;
+    width: 15rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--surface);
+    padding: 0.8rem 0.9rem;
+    box-shadow: var(--shadow-lg);
+  }
+  .rs-title {
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    letter-spacing: 0.16em;
+  }
+  .rs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.55rem;
+  }
+  .rs-label {
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+  .rs-group {
+    display: inline-flex;
+    gap: 0.2rem;
+  }
+  .rs-opt {
+    min-height: 1.9rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding-inline: 0.55rem;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+  .rs-opt:hover {
+    color: var(--wisteria);
+  }
+  .rs-opt[aria-pressed="true"] {
+    border-color: var(--wisteria);
+    background: var(--wisteria-soft);
+    color: var(--wisteria);
+    font-weight: 600;
+  }
+</style>

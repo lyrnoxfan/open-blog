@@ -10,51 +10,51 @@
     "astro": "astro",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build:editor": "node scripts/build-editor.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node --test tests/*.browser.mjs",
+    "test:build": "node tests/build-fixtures.mjs"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "^7.3.3",
+    "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/rss": "^4.0.19",
-    "@astrojs/sitemap": "^3.7.4",
     "@fontsource-variable/noto-serif-sc": "^5.3.1",
     "@fontsource/caveat": "^5.3.0",
     "@fontsource/oooh-baby": "^5.3.0",
     "@resvg/resvg-js": "^2.6.2",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.4.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.13",
     "dayjs": "^1.11.23",
     "lodash.kebabcase": "^4.1.1",
     "remark-collapse": "^0.1.2",
     "remark-toc": "^9.0.0",
-    "satori": "^0.62.0",
+    "satori": "^0.63.2",
     "sharp": "^0.35.5",
     "slugify": "^1.6.9",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.5",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
-    "@pagefind/default-ui": "^1.5.2",
-    "@shikijs/transformers": "^4.5.0",
+    "@pagefind/default-ui": "^1.6.0",
+    "@shikijs/transformers": "^4.6.0",
     "@tailwindcss/typography": "^0.5.20",
     "@types/lodash.kebabcase": "^4.1.9",
-    "@typescript-eslint/parser": "^8.71.2",
-    "eslint": "^10.13.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "esbuild": "0.28.2",
+    "eslint": "^10.15.0",
     "eslint-plugin-astro": "^3.2.1",
-    "globals": "^17.13.0",
-    "pagefind": "^1.5.2",
-    "prettier": "^3.9.10",
-    "prettier-plugin-astro": "^1.1.1",
+    "globals": "^17.14.0",
+    "pagefind": "^1.6.0",
+    "playwright": "1.65.1",
+    "prettier": "^3.10.1",
+    "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.2"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "sharp"
-    ]
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.74.0"
   },
   "engines": {
     "node": ">=22.22.0"
-  }
+  },
+  "packageManager": "pnpm@11.9.0"
 }

@@ -6,12 +6,17 @@
 ---
 
 <dialog id="img-zoom" class="img-zoom" aria-label="查看大图">
+  <button type="button" class="zoom-close" aria-label="关闭大图">
+    关闭
+  </button>
   <!-- 初始给 1x1 透明占位，避免隐藏状态下的 <img> 没有 src；打开时脚本替换 -->
   <img
     alt=""
     src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
   />
 </dialog>
+
+<p id="site-toast" class="site-toast" role="status" aria-live="polite"></p>
 
 <script>
   function initCopy(root: HTMLElement) {
@@ -53,18 +58,96 @@
     ) as HTMLDialogElement | null;
     const big = dialog?.querySelector("img");
     if (!dialog || !big) return;
+    let trigger: HTMLButtonElement | null = null;
     if (!dialog.dataset.ready) {
       dialog.dataset.ready = "1";
       dialog.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("close", () => {
+        if (trigger?.isConnected) trigger.focus();
+      });
     }
     root.querySelectorAll<HTMLImageElement>("img").forEach(img => {
-      if (img.dataset.zoom || img.closest("a")) return;
+      if (img.dataset.zoom || img.closest("a, button")) return;
       img.dataset.zoom = "1";
-      img.addEventListener("click", () => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "image-zoom-trigger";
+      button.setAttribute(
+        "aria-label",
+        img.alt ? `查看大图：${img.alt}` : "查看大图"
+      );
+      const target = img.closest("picture") || img;
+      target.replaceWith(button);
+      button.appendChild(target);
+      button.addEventListener("click", () => {
+        trigger = button;
         big.src = img.currentSrc || img.src;
         big.alt = img.alt;
         dialog.showModal();
       });
+    });
+  }
+
+  let toastTimer: number | undefined;
+  function toast(message: string) {
+    const el = document.getElementById("site-toast");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => el.classList.remove("show"), 1800);
+  }
+
+  function initHeadingLinks(root: HTMLElement) {
+    root
+      .querySelectorAll<HTMLHeadingElement>("h2[id], h3[id]")
+      .forEach(heading => {
+        if (heading.querySelector(".heading-anchor")) return;
+        const anchor = document.createElement("a");
+        anchor.className = "heading-anchor";
+        anchor.href = `#${heading.id}`;
+        anchor.setAttribute(
+          "aria-label",
+          `复制「${(heading.textContent || "").trim()}」的链接`
+        );
+        anchor.textContent = "#";
+        anchor.addEventListener("click", async event => {
+          event.preventDefault();
+          const url = new URL(location.href);
+          url.hash = heading.id;
+          history.replaceState(null, "", url.hash);
+          heading.scrollIntoView();
+          try {
+            await navigator.clipboard.writeText(url.href);
+            toast("已复制章节链接");
+          } catch {
+            toast("已定位到这一节");
+          }
+        });
+        heading.append(anchor);
+      });
+  }
+
+  function initShare() {
+    const btn = document.getElementById("share-post");
+    if (!btn || btn.dataset.bound) return;
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", async () => {
+      const data = { title: document.title, url: location.href };
+      try {
+        if (navigator.share) {
+          await navigator.share(data);
+          return;
+        }
+      } catch (error) {
+        if ((error as Error)?.name === "AbortError") return;
+      }
+      try {
+        await navigator.clipboard.writeText(location.href);
+        toast("已复制文章链接");
+      } catch {
+        toast("复制失败");
+      }
     });
   }
 
@@ -73,8 +156,78 @@
     if (!root) return;
     initCopy(root);
     initZoom(root);
+    initHeadingLinks(root);
+    initShare();
   }
 
   initArticle();
   document.addEventListener("astro:page-load", initArticle);
 </script>
+
+<style is:global>
+  #article .image-zoom-trigger {
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+  #article .image-zoom-trigger img {
+    margin-block: 0;
+  }
+  #article .image-zoom-trigger:focus-visible,
+  .zoom-close:focus-visible {
+    outline: 2px solid var(--wisteria);
+    outline-offset: 4px;
+  }
+  .zoom-close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    padding: 0.4rem 0.8rem;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+  }
+  #article .heading-anchor {
+    margin-inline-start: 0.45em;
+    color: var(--wisteria);
+    font-family: var(--ff-sans);
+    font-size: 0.72em;
+    font-weight: 500;
+    text-decoration: none;
+    opacity: 0;
+    transition: opacity var(--dur) ease;
+  }
+  #article :is(h2, h3):hover .heading-anchor,
+  #article .heading-anchor:focus-visible {
+    opacity: 0.75;
+  }
+  @media (hover: none) {
+    #article .heading-anchor {
+      opacity: 0.4;
+    }
+  }
+  .site-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--dock-h) + 1.5rem + var(--safe-bottom));
+    z-index: 70;
+    transform: translate(-50%, 0.4rem);
+    border-radius: 999px;
+    background: var(--ink);
+    padding: 0.5rem 0.95rem;
+    color: var(--paper);
+    font-size: 0.8125rem;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--dur) ease,
+      transform var(--dur) var(--ease-out);
+  }
+  .site-toast.show {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+</style>

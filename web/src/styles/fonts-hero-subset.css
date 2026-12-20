@@ -1,0 +1,33 @@
+/* 首屏衬线 subset：只含首页固定文案 + 当前首页 6 篇文章标题用到的字。
+ * 由 scripts/gen-hero-subset.mjs 从 Google Fonts 的 text= 子集生成，
+ * 400/600/700 各约 22KB，合计约 66KB；不含这些字时回落到
+ * @fontsource-variable/noto-serif-sc 的完整分片（同样是 block，不显示备用字体）。
+ * 子集使用独立字体族，避免浏览器在同名字体族中优先选择完整分片。
+ * 发新文章、改首屏文案后，跑一次 node scripts/gen-hero-subset.mjs 重新生成。
+ */
+@font-face {
+  font-family: "Noto Serif SC Hero";
+  font-style: normal;
+  font-display: block;
+  font-weight: 400;
+  src: url("/fonts/noto-serif-sc-hero-400.woff2") format("woff2");
+  unicode-range: U+20, U+30-39, U+41-5a, U+61-7a, U+b7, U+2014, U+3002, U+4e00, U+4e0d, U+4e16, U+4e4b, U+4e66, U+4f5c, U+4f60, U+5168, U+5199, U+534a, U+5377, U+5728, U+597d, U+5bfb, U+5c01, U+5c55, U+5df2, U+6240, U+624b, U+62bd, U+6570, U+6587, U+65b0, U+673a, U+67b6, U+67e5, U+6b64, U+7231, U+7528, U+754c, U+76ee, U+79bb, U+7b14, U+7b3a, U+7ebf, U+7f6e, U+82b1, U+85e4, U+884c, U+89c8, U+8fd1, U+901f, U+90e8, U+95f2, U+968f, U+96c6, U+9875-9876, U+9996, U+ff0c;
+}
+
+@font-face {
+  font-family: "Noto Serif SC Hero";
+  font-style: normal;
+  font-display: block;
+  font-weight: 600;
+  src: url("/fonts/noto-serif-sc-hero-600.woff2") format("woff2");
+  unicode-range: U+20, U+30-39, U+41-5a, U+61-7a, U+b7, U+2014, U+3002, U+4e00, U+4e0d, U+4e16, U+4e4b, U+4e66, U+4f5c, U+4f60, U+5168, U+5199, U+534a, U+5377, U+5728, U+597d, U+5bfb, U+5c01, U+5c55, U+5df2, U+6240, U+624b, U+62bd, U+6570, U+6587, U+65b0, U+673a, U+67b6, U+67e5, U+6b64, U+7231, U+7528, U+754c, U+76ee, U+79bb, U+7b14, U+7b3a, U+7ebf, U+7f6e, U+82b1, U+85e4, U+884c, U+89c8, U+8fd1, U+901f, U+90e8, U+95f2, U+968f, U+96c6, U+9875-9876, U+9996, U+ff0c;
+}
+
+@font-face {
+  font-family: "Noto Serif SC Hero";
+  font-style: normal;
+  font-display: block;
+  font-weight: 700;
+  src: url("/fonts/noto-serif-sc-hero-700.woff2") format("woff2");
+  unicode-range: U+20, U+30-39, U+41-5a, U+61-7a, U+b7, U+2014, U+3002, U+4e00, U+4e0d, U+4e16, U+4e4b, U+4e66, U+4f5c, U+4f60, U+5168, U+5199, U+534a, U+5377, U+5728, U+597d, U+5bfb, U+5c01, U+5c55, U+5df2, U+6240, U+624b, U+62bd, U+6570, U+6587, U+65b0, U+673a, U+67b6, U+67e5, U+6b64, U+7231, U+7528, U+754c, U+76ee, U+79bb, U+7b14, U+7b3a, U+7ebf, U+7f6e, U+82b1, U+85e4, U+884c, U+89c8, U+8fd1, U+901f, U+90e8, U+95f2, U+968f, U+96c6, U+9875-9876, U+9996, U+ff0c;
+}

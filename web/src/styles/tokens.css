@@ -1,7 +1,8 @@
 /*
  * 藤笺 · 设计令牌（唯一来源）
  * ---------------------------------------------------------------
- * 纸：暖米色信纸；墨：深褐近黑；藤：紫藤主色（交互）；印：赭色（印章 / 手写 / 落款）。
+ * 纸：冷灰浅底；墨：冷灰近黑；藤：紫藤主色（交互，冷紫）；印：冷红（印章 / 置顶 / 签名）。
+ * 白天模式不用暖色：纸、墨、分隔线、阴影一律冷灰系。
  * 组件只引用这里的变量或 Tailwind 主题色，不写死颜色。
  *
  * 另有三处无法引用本文件，各存一份同名副本，改色时请一起改：
@@ -10,27 +11,27 @@
  *   src/utils/og-templates/letter.js  分享图
  */
 
-/* 浅色：暖米色信纸 */
+/* 浅色：冷灰浅底（无暖色） */
 :root,
 html[data-theme="light"] {
   color-scheme: light;
 
-  --paper: #f3ebdf;
-  --paper-deep: #ebe0d0;
-  --surface: #fffaf3;
-  --ink: #26221d;
-  --ink-soft: #5f574d;
-  --ink-faint: #8a7f72;
-  --rule: #e2d6c4;
-  --rule-strong: #d0c1ab;
+  --paper: #faf6ef;
+  --paper-deep: #efe9de;
+  --surface: #fffdf9;
+  --ink: #1e293b;
+  --ink-soft: #475569;
+  --ink-faint: #66788d;
+  --rule: #dfe5eb;
+  --rule-strong: #c3ccd6;
 
   --wisteria: #67498f;
   --wisteria-deep: #523677;
   --wisteria-soft: #e7ddf0;
   --wisteria-mist: #f3edf3;
-  --seal: #a13f04;
-  --seal-soft: #f6dfcb;
-  --highlight: #ffe3c0;
+  --seal: #b02a3c;
+  --seal-soft: #f8e6e8;
+  --highlight: #e3d7f4;
   --tape: rgb(196 176 222 / 55%);
 
   /* 紫藤：花穗五档（花梗 → 花尖由深到浅）、花苞、藤蔓、叶 */
@@ -39,19 +40,19 @@ html[data-theme="light"] {
   --w2: #9a82c9;
   --w3: #bba9dd;
   --w4: #dcd0ee;
-  --bud: #c9cfae;
-  --vine: #7a6a58;
-  --leaf: #7c8c63;
-  --leaf-2: #9aa97f;
+  --bud: #bcc8b4;
+  --vine: #667085;
+  --leaf: #6e8f71;
+  --leaf-2: #93ac97;
 
   /* 信纸横格线 */
-  --lines: rgb(161 63 4 / 7%);
+  --lines: rgb(103 73 143 / 6%);
 
-  --shadow-sm: 0 1px 2px rgb(111 101 85 / 8%), 0 2px 8px rgb(111 101 85 / 8%);
+  --shadow-sm: 0 1px 2px rgb(30 41 59 / 8%), 0 2px 8px rgb(30 41 59 / 8%);
   --shadow-md:
-    0 2px 3px rgb(111 101 85 / 8%), 0 14px 30px -18px rgb(35 34 31 / 30%);
+    0 2px 3px rgb(30 41 59 / 8%), 0 14px 30px -18px rgb(15 23 42 / 30%);
   --shadow-lg:
-    0 3px 6px rgb(111 101 85 / 10%), 0 24px 44px -20px rgb(35 34 31 / 36%);
+    0 3px 6px rgb(30 41 59 / 10%), 0 24px 44px -20px rgb(15 23 42 / 36%);
   --grain-opacity: 0.06;
 }
 
@@ -59,9 +60,9 @@ html[data-theme="light"] {
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --paper: #1f1810;
-  --paper-deep: #271e15;
-  --surface: #2a2017;
+  --paper: #171411;
+  --paper-deep: #211c17;
+  --surface: #231d18;
   --ink: #ece1cc;
   --ink-soft: #b6a78f;
   --ink-faint: #847561;
@@ -74,7 +75,7 @@ html[data-theme="dark"] {
   --wisteria-mist: #2b2326;
   --seal: #d9884a;
   --seal-soft: #432e1d;
-  --highlight: #6b4423;
+  --highlight: #42355f;
   --tape: rgb(170 150 200 / 28%);
 
   /* 夜里的紫藤：降饱和、提价光，像月光照在花上 */
@@ -102,8 +103,9 @@ html[data-theme="dark"] {
 :root {
   /* 标题用宋体系衬线（信笺感），正文用无衬线（手机长读更清楚） */
   --ff-serif:
-    "Noto Serif SC Variable", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong",
-    "Noto Serif CJK SC", Georgia, serif;
+    "Noto Serif SC Hero", "Noto Serif SC Variable", "Noto Serif SC",
+    "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia,
+    serif;
   --ff-sans:
     system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans",
     "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;

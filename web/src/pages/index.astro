@@ -158,7 +158,11 @@ const dateline = toZoned(new Date()).format("dddd, MMMM D, YYYY");
     }
   }
   // 从首页进入文章后，「返回」回到首页
-  sessionStorage.setItem("backUrl", "/");
+  try {
+    sessionStorage.setItem("backUrl", "/");
+  } catch {
+    // Optional navigation memory must not interrupt the page.
+  }
 </script>
 
 <style>

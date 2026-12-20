@@ -34,6 +34,7 @@ Open Blog（藤笺）是一个把「写作 → 发布 → 阅读 → 评论」�
 - 「藤笺」视觉：暖米色信纸、由 SVG 现场生成的紫藤横幅（地址加 `?seed=数字` 可复现同一架）、朱色印章、手写日期与农历
 - 深色模式为暖褐色旧信纸，返回或预渲染页面时主题保持同步
 - 目次、阅读进度、字数与阅读时间、相关篇章与前后篇、随机一篇
+- 移动端目次抽屉、阅读设置（字号 / 字体）、标题锚点复制、分享、⌘K 快速跳转
 - 标签、归档、Pagefind 全文搜索、RSS、OG 分享图
 - 字体用 Fontsource 自托管，普通页面不请求 Google Fonts
 
@@ -125,4 +126,4 @@ open-blog/
 
 ## 📄 许可 / 致谢
 
-MIT。Twikoo 前端版权归 iMaeGoo（`web/public/vendor/twikoo/1.6.44/LICENSE`），`twikoo/` 后端来自 twikoo-cloudflare（Tao Xin、Mingy），均为 MIT 许可。
+MIT。Twikoo 前端版权归 iMaeGoo（`web/public/vendor/twikoo/2.0.17/LICENSE`），`twikoo/` 后端来自 twikoo-cloudflare（Tao Xin、Mingy），均为 MIT 许可。

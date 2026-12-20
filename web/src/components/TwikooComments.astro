@@ -19,19 +19,20 @@ const isGuest = process.env.GUEST_BUILD === "1";
     // 不用 cdn.staticfile.org：2024 年 polyfill.io 供应链投毒的同一运营方（Funnull）
     // 优先用仓库自带的同源副本（public/vendor/twikoo），国内访问不依赖公共 CDN
     const TWIKOO_SRC_LIST = [
-      "/vendor/twikoo/1.6.44/twikoo.all.min.js",
-      "https://cdn.jsdelivr.net/npm/twikoo@1.6.44/dist/twikoo.all.min.js",
-      "https://unpkg.com/twikoo@1.6.44/dist/twikoo.all.min.js",
+      "/vendor/twikoo/2.0.17/twikoo.all.min.js",
+      "https://cdn.jsdelivr.net/npm/twikoo@2.0.17/dist/twikoo.all.min.js",
+      "https://unpkg.com/twikoo@2.0.17/dist/twikoo.all.min.js",
     ];
     const TWIKOO_STYLE_LIST = [
-      "/vendor/twikoo/1.6.44/twikoo.css",
-      "https://cdn.jsdelivr.net/npm/twikoo@1.6.44/dist/twikoo.css",
-      "https://unpkg.com/twikoo@1.6.44/dist/twikoo.css",
+      "/vendor/twikoo/2.0.17/twikoo.css",
+      "https://cdn.jsdelivr.net/npm/twikoo@2.0.17/dist/twikoo.css",
+      "https://unpkg.com/twikoo@2.0.17/dist/twikoo.css",
     ];
     const SRI_JS =
-      "sha384-kwWLC0HjeZZnVPqCJ1AncI8tsk+kQqF9TbAmCclcc9Z0hGkfgHRzeQZxmdmZhE0K";
+      "sha384-IBW7zudCCJTS7QlDwegMd4euql+voswEFDtdKV+Hpp4ExxQPsAQOqWMeXsTYZxo5";
     const SRI_CSS =
-      "sha384-NXUylKJ/zrVgNrj0+mCKxCfd0UGqmYf9cjDMDrD9+btRGO2rcadB/s2Ho1BidkHS";
+      "sha384-6Sd/njsr1MT+LmJk6FyhwF6A+kqhXrYoo6xmRz2xGcsYlWjQbwYfCnMhpq63TCgl";
+    // 部署 Twikoo 后端后，把这里改成你的 Workers 地址（见 README）
     const ENV_ID = "https://twikoo.example.com";
     const LANG = "zh-CN";
     const EMPTY_HINT_HTML =
@@ -136,16 +137,40 @@ const isGuest = process.env.GUEST_BUILD === "1";
           childList: true,
           subtree: true,
         });
-        await revealWhenReady(container);
+        // 就绪检测与失败兜底都针对「当前在文档里的」评论根节点，而不是已被替换掉的旧 #tcomment
+        // 挂载 1.2s 后仍是空的就显示失败提示（与就绪检测并行，不用等 10s 超时）
         window.setTimeout(() => {
-          if (!container.hasChildNodes() || container.innerHTML.trim() === "") {
-            container.innerHTML = EMPTY_HINT_HTML;
-          }
+          const root = liveRoot();
+          if (!root || root.innerHTML.trim() === "") showEmptyHint();
         }, 1200);
+        await revealWhenReady(a11yRoot);
       } catch {
-        container.innerHTML = EMPTY_HINT_HTML;
-        reveal(container);
+        showEmptyHint();
       }
+    }
+
+    // 评论区当前的根节点：挂载前是 #tcomment，挂载后是 Twikoo 换上的 #twikoo
+    function liveRoot() {
+      const box = document.getElementById("comments-box");
+      const root =
+        document.getElementById(CONTAINER_ID) ??
+        document.getElementById("twikoo") ??
+        box?.firstElementChild ??
+        null;
+      return root && root.isConnected ? root : null;
+    }
+
+    function showEmptyHint() {
+      let root = liveRoot();
+      if (!root) {
+        const box = document.getElementById("comments-box");
+        if (!box) return;
+        root = document.createElement("div");
+        root.id = CONTAINER_ID;
+        box.appendChild(root);
+      }
+      root.innerHTML = EMPTY_HINT_HTML;
+      reveal(root);
     }
 
     // Twikoo 自己的输入框没有 <label>，Markdown 图标链接也没有可访问名称。
@@ -170,7 +195,9 @@ const isGuest = process.env.GUEST_BUILD === "1";
 
     function hasVisibleLegacyFields(container) {
       const fields = container.querySelectorAll(
-        'input[name="nick"], input[name="mail"], input[name="link"], input[placeholder*="昵称"], input[placeholder*="邮箱"], input[placeholder*="网址"]'
+        // 站点配置只显示「昵称」；邮箱/网址框可见说明 Twikoo 还没读到配置（默认三栏状态）。
+        // 昵称框本身一直可见，不能算作「未就绪」，否则每次都要等满 10 秒超时。
+        'input[name="mail"], input[name="link"], input[placeholder*="邮箱"], input[placeholder*="网址"]'
       );
       return [...fields].some(field => {
         const style = getComputedStyle(field);
@@ -178,7 +205,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
       });
     }
 
-    function revealWhenReady(container) {
+    function revealWhenReady(observeRoot) {
       return new Promise(resolve => {
         let finished = false;
         const finish = () => {
@@ -188,18 +215,26 @@ const isGuest = process.env.GUEST_BUILD === "1";
           clearTimeout(fallback);
           requestAnimationFrame(() =>
             requestAnimationFrame(() => {
-              reveal(container);
+              const root = liveRoot();
+              if (root) reveal(root);
               resolve();
             })
           );
         };
         const check = () => {
-          if (container.hasChildNodes() && !hasVisibleLegacyFields(container)) {
+          const root = liveRoot();
+          if (
+            root &&
+            root.hasChildNodes() &&
+            root.innerHTML.trim() !== "" &&
+            !hasVisibleLegacyFields(root)
+          ) {
             finish();
           }
         };
         const observer = new MutationObserver(check);
-        observer.observe(container, {
+        // 观察稳定的外层 #comments-box：Twikoo 替换子节点也能收到通知
+        observer.observe(observeRoot, {
           childList: true,
           subtree: true,
           attributes: true,
@@ -210,7 +245,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
       });
     }
 
-    // 评论在文末：滚到附近再拉 600KB 的 Twikoo，不拖慢正文首屏
+    // 只有评论区进入视口后才拉取 Twikoo；避免短文在首屏附近提前下载约 600KB。
     const box = document.getElementById(CONTAINER_ID);
     if (box && "IntersectionObserver" in window) {
       const io = new IntersectionObserver(
@@ -219,7 +254,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
           io.disconnect();
           initTwikoo();
         },
-        { rootMargin: "800px 0px" }
+        { rootMargin: "0px" }
       );
       io.observe(box);
     } else {

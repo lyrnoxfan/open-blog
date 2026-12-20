@@ -43,6 +43,7 @@ const { class: className = "" } = Astro.props;
     gust: number;
     angle: number;
     vel: number;
+    drawn: string;
   };
   type Leaf = {
     g: SVGGElement;
@@ -51,6 +52,7 @@ const { class: className = "" } = Astro.props;
     base: number;
     phase: number;
     w: number;
+    drawn: string;
   };
   type Petal = {
     x: number;
@@ -183,6 +185,7 @@ const { class: className = "" } = Astro.props;
       ) => {
         const y = vineY(x) + rr(-1, 2);
         const g = add(parent, "g", {
+          class: "w-sway",
           transform: `translate(${f1(x)} ${f1(y)})`,
         });
         const bend = rr(-0.08, 0.08) * len;
@@ -255,6 +258,7 @@ const { class: className = "" } = Astro.props;
           gust: rr(5, 9) * Math.min(1.4, len / 110),
           angle: 0,
           vel: 0,
+          drawn: "",
         });
       };
 
@@ -283,6 +287,7 @@ const { class: className = "" } = Astro.props;
         const L = rr(24, 44);
         const base = rand() > 0.5 ? rr(25, 65) : rr(115, 155);
         const g = add(leafLayer, "g", {
+          class: "w-sway",
           transform: `translate(${f1(x)} ${f1(y)}) rotate(${f1(base)})`,
         });
         add(g, "path", {
@@ -318,6 +323,7 @@ const { class: className = "" } = Astro.props;
           base,
           phase: rr(0, Math.PI * 2),
           w: rr(0.6, 1.1),
+          drawn: "",
         });
       }
 
@@ -417,17 +423,20 @@ const { class: className = "" } = Astro.props;
         r.vel += (target - r.angle) * 0.035 * dt;
         r.vel *= Math.pow(0.92, dt);
         r.angle += r.vel * dt;
-        r.g.setAttribute(
-          "transform",
-          `translate(${f1(r.x)} ${f1(r.y)}) rotate(${r.angle.toFixed(2)})`
-        );
+        // 与 d960c33 相同：每帧写 SVG transform 属性（用户单位 + 度），只在字符串不变时跳过写入
+        const rt = `translate(${f1(r.x)} ${f1(r.y)}) rotate(${r.angle.toFixed(2)})`;
+        if (rt !== r.drawn) {
+          r.drawn = rt;
+          r.g.setAttribute("transform", rt);
+        }
       }
       for (const l of leaves) {
         const a = l.base + Math.sin(ts * l.w + l.phase) * 2.2 - wind * 6;
-        l.g.setAttribute(
-          "transform",
-          `translate(${f1(l.x)} ${f1(l.y)}) rotate(${f1(a)})`
-        );
+        const lt = `translate(${f1(l.x)} ${f1(l.y)}) rotate(${f1(a)})`;
+        if (lt !== l.drawn) {
+          l.drawn = lt;
+          l.g.setAttribute("transform", lt);
+        }
       }
 
       if (now > nextPetal) {
@@ -555,6 +564,12 @@ const { class: className = "" } = Astro.props;
       height: 14rem;
       margin-bottom: -6rem;
     }
+  }
+  /* 摆动的花穗/叶片：逐帧更新 SVG transform 属性，提示浏览器单独合成 */
+  .wisteria-svg :global(g.w-sway) {
+    transform-box: view-box;
+    transform-origin: 0 0;
+    will-change: transform;
   }
   .wisteria-svg,
   .wisteria-petals {

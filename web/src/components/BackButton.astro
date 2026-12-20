@@ -15,8 +15,16 @@ import { SITE } from "@/config";
 <script>
   // 回到进入文章前的列表页（首页 / 列表 / 标签 / 搜索结果）
   const backButton = document.querySelector<HTMLAnchorElement>("#back-button");
-  const backUrl = sessionStorage.getItem("backUrl");
-  if (backUrl && backButton) backButton.href = backUrl;
+  try {
+    const backUrl = sessionStorage.getItem("backUrl");
+    if (backUrl && backButton) {
+      const target = new URL(backUrl, window.location.origin);
+      if (target.origin === window.location.origin)
+        backButton.href = target.href;
+    }
+  } catch {
+    // Storage can be disabled; retain the working home link.
+  }
 </script>
 
 <style>

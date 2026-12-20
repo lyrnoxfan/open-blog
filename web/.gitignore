@@ -27,3 +27,6 @@ pnpm-debug.log*
 # pagefind
 
 public/pagefind
+
+# isolated synthetic build location
+tests/.synthetic-build-path

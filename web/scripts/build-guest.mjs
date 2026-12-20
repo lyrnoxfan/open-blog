@@ -1,8 +1,9 @@
 // 访客分站构建：GUEST_BUILD=1 再跑一次 astro build（排除隐藏文章），
-// 生成独立的 Pagefind 索引，去掉写作台和与总站重复的公共媒体，最后放进 dist/__guest/。
-// 中间件按访客 cookie 把请求改写到 /__guest/*；分站缺失的媒体文件回退到总站同路径。
+// 生成独立的 Pagefind 索引，去掉写作台和访客页面没有引用的公共媒体，最后放进 dist/__guest/。
+// 中间件按访客 cookie 把请求改写到 /__guest/*，不再回退到总站：
+// 只有访客可见页面实际引用到的媒体才会留在分站里，隐藏文章的图片/视频访客拿不到。
 import { execSync } from "node:child_process";
-import { existsSync, readdirSync, rmSync, renameSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, renameSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const OUT = "dist-guest";
@@ -17,7 +18,6 @@ rmSync(join(OUT, "pagefind"), { recursive: true, force: true });
 // 写作台只属于总站
 rmSync(join(OUT, "desk"), { recursive: true, force: true });
 
-// 与 public/ 里同路径的文件（图片、视频、音频等）由总站提供，分站不重复上传
 function walk(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -27,12 +27,30 @@ function walk(dir) {
   }
   return out;
 }
+// 访客分站全部文本输出（HTML/CSS/JS/XML/JSON/webmanifest）：判断哪些公共媒体被访客页面引用
+const TEXT = /\.(?:html?|css|js|mjs|xml|json|webmanifest|txt)$/i;
+const referenced = walk(OUT)
+  .filter(f => TEXT.test(f))
+  .map(f => readFileSync(f, "utf8"))
+  .join("\n");
+const isReferenced = rel => {
+  const url = "/" + rel.split(/[\\/]/).join("/");
+  return [url, encodeURI(url), url.replace(/ /g, "%20")].some(u => referenced.includes(u));
+};
+let kept = 0,
+  removed = 0;
 for (const file of walk("public")) {
   const rel = relative("public", file);
   if (rel.startsWith("pagefind")) continue;
   if (!/\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|mov|mp3|m4a|ogg|wav|woff2?|pdf)$/i.test(rel)) continue;
-  rmSync(join(OUT, rel), { force: true });
+  // 分站页面引用到的保留（不再回退总站），没被引用的（可能属于隐藏文章）删掉
+  if (isReferenced(rel)) kept++;
+  else {
+    rmSync(join(OUT, rel), { force: true });
+    removed++;
+  }
 }
+process.stdout.write(`guest media: kept ${kept} referenced, removed ${removed} unreferenced\n`);
 
 run(`pagefind --site ${OUT}`);
 

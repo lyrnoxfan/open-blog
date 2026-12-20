@@ -1,0 +1,234 @@
+---
+/**
+ * ⌘K / Ctrl K 命令面板：全站键盘跳转 → 文章（按标题、标签匹配）。
+ * 只在客户端打开，不加入搜索索引。
+ */
+import { getCollection } from "astro:content";
+import getSortedPosts from "@/utils/getSortedPosts";
+import { getPath } from "@/utils/getPath";
+
+const entries = getSortedPosts(await getCollection("blog")).map(post => ({
+  title: post.data.title,
+  path: getPath(post.id, post.filePath),
+  tags: post.data.tags ?? [],
+}));
+---
+
+<dialog
+  id="command-palette"
+  class="command-palette"
+  aria-labelledby="command-palette-title"
+>
+  <div class="command-palette-box">
+    <p id="command-palette-title" class="sr-only">快速跳转</p>
+    <input
+      id="command-palette-input"
+      class="command-palette-input"
+      type="search"
+      placeholder="跳转文章或标签…"
+      autocomplete="off"
+      spellcheck="false"
+      aria-controls="command-palette-list"
+      aria-activedescendant=""
+    />
+    <ul
+      id="command-palette-list"
+      class="command-palette-list"
+      role="listbox"
+      aria-label="快速跳转结果"
+    ></ul>
+    <p class="command-palette-hint">
+      ↑↓ 选择 · Enter 打开 · Esc 关闭
+    </p>
+  </div>
+</dialog>
+
+<script is:inline define:vars={{ entries }}>
+  (() => {
+    const dialog = document.getElementById("command-palette");
+    const input = document.getElementById("command-palette-input");
+    const list = document.getElementById("command-palette-list");
+    if (!dialog || !input || !list) return;
+
+    let active = 0;
+    let matches = [];
+
+    function filter(term) {
+      const q = String(term || "").trim().toLowerCase();
+      if (!q) return entries.slice(0, 12);
+      return entries
+        .filter(item =>
+          `${item.title} ${(item.tags || []).join(" ")}`
+            .toLowerCase()
+            .includes(q)
+        )
+        .slice(0, 20);
+    }
+
+    function render() {
+      list.innerHTML = "";
+      if (!matches.length) {
+        const li = document.createElement("li");
+        li.className = "command-palette-empty";
+        li.textContent = "没有匹配的文章";
+        list.append(li);
+        input.setAttribute("aria-activedescendant", "");
+        return;
+      }
+      matches.forEach((item, i) => {
+        const li = document.createElement("li");
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", i === active ? "true" : "false");
+        li.id = `command-palette-opt-${i}`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "command-palette-item";
+        btn.textContent = item.title;
+        if (item.tags && item.tags.length) {
+          const tag = document.createElement("span");
+          tag.className = "command-palette-tags";
+          tag.textContent = item.tags
+            .slice(0, 3)
+            .map(t => `#${String(t).replace(/^#+/, "")}`)
+            .join(" ");
+          btn.append(tag);
+        }
+        btn.addEventListener("click", () => openMatch(item));
+        li.append(btn);
+        list.append(li);
+      });
+      input.setAttribute(
+        "aria-activedescendant",
+        `command-palette-opt-${active}`
+      );
+    }
+
+    function openMatch(item) {
+      dialog.close();
+      window.location.href = item.path;
+    }
+
+    function update() {
+      matches = filter(input.value);
+      active = 0;
+      render();
+    }
+
+    function openPalette() {
+      if (dialog.open) return;
+      input.value = "";
+      update();
+      dialog.showModal();
+      input.focus();
+    }
+
+    input.addEventListener("input", update);
+    input.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!matches.length) return;
+        active =
+          (active + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
+          matches.length;
+        render();
+        document
+          .getElementById(`command-palette-opt-${active}`)
+          ?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (matches[active]) openMatch(matches[active]);
+      }
+    });
+    dialog.addEventListener("click", e => {
+      if (e.target === dialog) dialog.close();
+    });
+    window.addEventListener("keydown", e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (dialog.open) dialog.close();
+        else openPalette();
+      }
+    });
+    document
+      .getElementById("command-open")
+      ?.addEventListener("click", openPalette);
+  })();
+</script>
+
+<style is:global>
+  .command-palette {
+    width: min(92vw, 34rem);
+    margin: auto;
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .command-palette::backdrop {
+    background: rgb(28 22 16 / 45%);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  .command-palette-box {
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+  }
+  .command-palette-input {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 0;
+    background: var(--surface);
+    padding: 1rem 1.2rem;
+    color: var(--ink);
+    font-size: 1.05rem;
+  }
+  .command-palette-input:focus {
+    outline: none;
+    box-shadow: none;
+  }
+  .command-palette-list {
+    max-height: min(50vh, 22rem);
+    margin: 0;
+    padding: 0.4rem;
+    overflow-y: auto;
+    list-style: none;
+  }
+  .command-palette-item {
+    display: flex;
+    width: 100%;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border-radius: var(--radius-sm);
+    padding: 0.45rem 0.65rem;
+    color: var(--ink);
+    text-align: start;
+  }
+  .command-palette-item:hover,
+  [aria-selected="true"] > .command-palette-item {
+    background: var(--wisteria-mist);
+    color: var(--wisteria);
+  }
+  .command-palette-tags {
+    flex: none;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+  }
+  .command-palette-empty {
+    padding: 1.2rem 0.9rem;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+  }
+  .command-palette-hint {
+    margin: 0;
+    border-top: 1px solid var(--rule);
+    padding: 0.55rem 1rem;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+  }
+</style>

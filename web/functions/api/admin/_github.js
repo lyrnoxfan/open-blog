@@ -78,6 +78,7 @@ export async function githubTreeTexts(context, branch, dir) {
     const [owner, name] = repo.split("/");
     const response = await fetch("https://api.github.com/graphql", {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -102,6 +103,7 @@ export async function github(context, endpoint, init = {}) {
   const { repo, token } = config(context.env);
   const response = await fetch(`https://api.github.com/repos/${repo}${endpoint}`, {
     ...init,
+    signal: init.signal ?? AbortSignal.timeout(15_000),
     headers: {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
@@ -118,11 +120,6 @@ export async function github(context, endpoint, init = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-export function branch(context) {
-  return context.env.GITHUB_BRANCH || "master";
-}
-
-// 同步的 branch() 保留给不需要网络的场景；真正调 GitHub API 时用这个，
 // 没配 GITHUB_BRANCH 就自动取仓库的默认分支，避免配错分支导致整个后台 404。
 let cachedDefaultBranch = null;
 export async function resolveBranch(context) {

@@ -13,6 +13,8 @@ import { SITE } from "./src/config";
 import rehypeLazyImages from "./src/utils/rehypeLazyImages";
 import rehypeDemoteH1 from "./src/utils/rehypeDemoteH1";
 import remarkSoftBreaks from "./src/utils/remarkSoftBreaks";
+import { stableFontCss } from "./src/utils/fonts/stable-fonts.js";
+import { imageVariantsIntegration } from "./src/utils/imageVariants.mjs";
 
 // 访客分站：同一份源码再构建一次，输出到 dist-guest，缓存目录分开以免内容集合互相串
 const GUEST_BUILD = process.env.GUEST_BUILD === "1";
@@ -25,6 +27,8 @@ export default defineConfig({
     : {}),
   // 与 Cloudflare Pages 的目录式 URL 一致：分页链接等也生成 /posts/2/ 形式
   trailingSlash: "always",
+  // 文章图片 AVIF/WebP 响应式变体（见 src/utils/imageVariants.mjs）
+  integrations: [imageVariantsIntegration()],
   // Astro 7 默认 jsx 规则压缩空白，保持 v5/v6 的 HTML 规则
   compressHTML: true,
   markdown: {
@@ -51,7 +55,7 @@ export default defineConfig({
     },
   },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [stableFontCss(), tailwindcss()],
     optimizeDeps: {
       exclude: ["@resvg/resvg-js"],
     },

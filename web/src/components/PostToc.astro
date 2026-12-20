@@ -1,26 +1,64 @@
 ---
 /**
- * 文章侧栏目次：仅在宽屏（≥1280px）显示，固定在正文栏右侧，滚动时高亮当前小节。
+ * 文章侧栏目次：宽屏（≥1280px）固定在正文栏右侧，滚动时高亮当前小节。
+ * 窄屏用左下角的「目次」按钮打开底部抽屉（<dialog>），带 Esc/点外部关闭。
  */
 import type { MarkdownHeading } from "astro";
+import IconHash from "@/assets/icons/IconHash.svg";
 
 type Props = { headings: MarkdownHeading[] };
 const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
 ---
 
 {items.length >= 2 && (
-  <aside class="post-toc" aria-label="目次" data-pagefind-ignore>
-    <p class="post-toc-title eyebrow">目次</p>
-    <ol>
-      {items.map(h => (
-        <li class:list={[h.depth === 3 && "sub"]}>
-          <a href={`#${h.slug}`} data-toc-link={h.slug}>
-            {h.text}
-          </a>
-        </li>
-      ))}
-    </ol>
-  </aside>
+  <>
+    <aside class="post-toc" aria-label="目次" data-pagefind-ignore>
+      <p class="post-toc-title eyebrow">目次</p>
+      <ol>
+        {items.map(h => (
+          <li class:list={[h.depth === 3 && "sub"]}>
+            <a href={`#${h.slug}`} data-toc-link={h.slug}>
+              {h.text}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </aside>
+
+    <button
+      type="button"
+      id="toc-mobile-toggle"
+      class="toc-mobile-toggle"
+      aria-haspopup="dialog"
+      aria-controls="toc-mobile-dialog"
+    >
+      <IconHash class="size-4" aria-hidden="true" />
+      <span>目次</span>
+    </button>
+    <dialog
+      id="toc-mobile-dialog"
+      class="toc-mobile-dialog"
+      aria-labelledby="toc-mobile-title"
+    >
+      <div class="toc-mobile-head">
+        <p id="toc-mobile-title" class="post-toc-title eyebrow">目次</p>
+        <button type="button" class="toc-mobile-close" aria-label="关闭目次">
+          关闭
+        </button>
+      </div>
+      <nav aria-label="目次">
+        <ol>
+          {items.map(h => (
+            <li class:list={[h.depth === 3 && "sub"]}>
+              <a href={`#${h.slug}`} data-toc-link={h.slug}>
+                {h.text}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+    </dialog>
+  </>
 )}
 
 <script>
@@ -56,7 +94,119 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     update();
+
+    const dialog = document.getElementById(
+      "toc-mobile-dialog"
+    ) as HTMLDialogElement | null;
+    const toggle = document.getElementById("toc-mobile-toggle");
+    if (dialog && toggle && !dialog.dataset.bound) {
+      dialog.dataset.bound = "1";
+      toggle.addEventListener("click", () => dialog.showModal());
+      dialog.addEventListener("click", e => {
+        if (e.target === dialog) dialog.close();
+      });
+      dialog
+        .querySelector(".toc-mobile-close")
+        ?.addEventListener("click", () => dialog.close());
+      dialog
+        .querySelectorAll("a")
+        .forEach(a => a.addEventListener("click", () => dialog.close()));
+    }
   }
   initToc();
   document.addEventListener("astro:page-load", initToc);
 </script>
+
+<style>
+  .toc-mobile-toggle {
+    display: none;
+  }
+  .toc-mobile-dialog {
+    width: min(92vw, 30rem);
+    max-height: 70vh;
+    margin: auto auto 0;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0;
+    box-shadow: var(--shadow-lg);
+  }
+  .toc-mobile-dialog::backdrop {
+    background: rgb(28 22 16 / 45%);
+  }
+  .toc-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--rule);
+    padding: 0.9rem 1.1rem 0.7rem;
+  }
+  .toc-mobile-close {
+    min-height: 2rem;
+    padding-inline: 0.8rem;
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+  .toc-mobile-close:hover {
+    color: var(--wisteria);
+  }
+  .toc-mobile-dialog nav {
+    overflow-y: auto;
+    max-height: calc(70vh - 3.5rem);
+    padding: 0.4rem 1.1rem 1.2rem;
+  }
+  .toc-mobile-dialog ol {
+    list-style: none;
+    border-inline-start: 1px solid var(--rule);
+  }
+  .toc-mobile-dialog li.sub {
+    padding-inline-start: 0.75rem;
+  }
+  .toc-mobile-dialog a {
+    display: block;
+    border-inline-start: 2px solid transparent;
+    margin-inline-start: -1px;
+    padding: 0.55rem 0 0.55rem 0.8rem;
+    color: var(--ink-soft);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+  .toc-mobile-dialog a[aria-current="true"] {
+    border-color: var(--wisteria);
+    color: var(--wisteria);
+    font-weight: 600;
+  }
+  @media (width < 1280px) {
+    .toc-mobile-toggle {
+      position: fixed;
+      left: 1rem;
+      bottom: calc(var(--dock-h) + 1.75rem + var(--safe-bottom));
+      z-index: 39;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      min-height: 2.75rem;
+      padding: 0 0.8rem;
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--wisteria);
+      font-size: 0.8125rem;
+      box-shadow: var(--shadow-md);
+      transition:
+        transform var(--dur) var(--ease-spring),
+        box-shadow var(--dur) var(--ease-out);
+    }
+    .toc-mobile-toggle:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-lg);
+    }
+  }
+  @media (width < 380px) {
+    .toc-mobile-toggle span {
+      display: none;
+    }
+  }
+</style>

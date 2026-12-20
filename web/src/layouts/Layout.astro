@@ -1,8 +1,14 @@
 ---
 import { Font } from "astro:assets";
 // 标题衬线 + 手写/签名字体：自托管（原 Google Fonts 在国内加载不了）。
-// 打包进带哈希的 /_astro/*.css，长期缓存；按 unicode-range 分片，只下载用到的字。
+// 按 unicode-range 分片；stableFontCss 将字体改为 block：首访不等备用字体，
+// 先不显示、字体到了直接显示宋体（见 src/utils/fonts/stable-fonts.js）。
+// 首屏 subset（fonts-hero-subset.css）先于完整分片引入并预加载，
+// 只含首页固定文案 + 当前首页文章标题的字，约 22KB/字重。
+// 会话资源仍由中间件 no-store 保护，不为字体放宽鉴权或私密缓存。
+import "@/styles/fonts-hero-subset.css";
 import "@fontsource-variable/noto-serif-sc/wght.css";
+import titleLatinFont from "@fontsource-variable/noto-serif-sc/files/noto-serif-sc-latin-wght-normal.woff2?url";
 import "@fontsource/caveat/latin-500.css";
 import "@fontsource/caveat/latin-600.css";
 import "@fontsource/oooh-baby/latin-400.css";
@@ -10,6 +16,7 @@ import { PUBLIC_GOOGLE_SITE_VERIFICATION } from "astro:env/client";
 import { SITE } from "@/config";
 import "@/styles/global.css";
 import Dock from "@/components/Dock.astro";
+import CommandPalette from "@/components/CommandPalette.astro";
 
 type Props = {
   title?: string;
@@ -90,7 +97,37 @@ const speculationRules = {
     <link rel="canonical" href={canonicalURL} />
     <meta name="generator" content={Astro.generator} />
     <Font cssVariable="--font-google-sans-code" />
-    
+    <!-- Only the small Latin title subset is prioritized, not all CJK chunks. -->
+    <link
+      rel="preload"
+      href={titleLatinFont}
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+    <!-- 首屏衬线 subset：首页标题/文章标题的字，约 22KB/字重，先于完整分片到。 -->
+    <link
+      rel="preload"
+      href="/fonts/noto-serif-sc-hero-400.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/fonts/noto-serif-sc-hero-600.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/fonts/noto-serif-sc-hero-700.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+
     <title>{title}</title>
     <meta name="title" content={title} />
     <meta name="description" content={description} />
@@ -134,7 +171,7 @@ const speculationRules = {
       href={new URL("rss.xml", Astro.site)}
     />
 
-    <meta name="theme-color" content="#f3ebdf" />
+    <meta name="theme-color" content="#faf6ef" />
 
     {PUBLIC_GOOGLE_SITE_VERIFICATION && (
       <meta
@@ -166,7 +203,7 @@ const speculationRules = {
           .querySelector("meta[name='theme-color']")
           ?.setAttribute(
             "content",
-            themeValue === "dark" ? "#1f1810" : "#f3ebdf"
+            themeValue === "dark" ? "#171411" : "#faf6ef"
           );
         window.theme = {
           themeValue: themeValue,
@@ -175,6 +212,21 @@ const speculationRules = {
             window.theme.themeValue = val;
           },
         };
+      })();
+    </script>
+    <script is:inline>
+      (function () {
+        try {
+          const pref = JSON.parse(
+            localStorage.getItem("blog-reading") || "null"
+          );
+          if (pref && ["small", "normal", "large"].includes(pref.size))
+            document.documentElement.dataset.readingSize = pref.size;
+          if (pref && ["sans", "serif"].includes(pref.font))
+            document.documentElement.dataset.readingFont = pref.font;
+        } catch {
+          /* 存储被禁用时按默认阅读设置 */
+        }
       })();
     </script>
     <!-- 点下文章链接的一瞬间（按下即开始）就在后台预渲染目标页，松手时几乎立刻打开。
@@ -189,6 +241,7 @@ const speculationRules = {
     <slot />
     <div aria-hidden="true" class="dock-spacer"></div>
     <Dock />
+    <CommandPalette />
     <script>
       import "@/scripts/theme";
     </script>

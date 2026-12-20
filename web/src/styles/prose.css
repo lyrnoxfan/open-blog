@@ -354,3 +354,14 @@ html[data-theme="dark"] .astro-code span {
   border-radius: 3px;
   padding: 0 2px;
 }
+
+/* 阅读设置（ReadingSettings 写入 html data-*） */
+html[data-reading-size="small"] .app-prose {
+  font-size: 1rem;
+}
+html[data-reading-size="large"] .app-prose {
+  font-size: 1.1875rem;
+}
+html[data-reading-font="serif"] .app-prose {
+  font-family: var(--ff-serif);
+}
