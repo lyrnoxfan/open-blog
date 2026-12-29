@@ -22,6 +22,15 @@
 | ---- | ------ |
 | ![首页](docs/preview-home.webp) | ![文章页](docs/preview-post.webp) |
 
+<details>
+<summary>手机界面预览（示例文章）</summary>
+
+| 口令页 | 我的书房 | 网页写作台 |
+| --- | --- | --- |
+| ![日间口令页](docs/preview-login.jpg) | ![夜间书签和续读](docs/preview-shelf.jpg) | ![书稿与访客范围筛选](docs/preview-desk.jpg) |
+
+</details>
+
 ## 简介
 
 Open Blog（藤笺）是一个把「写作 → 发布 → 阅读 → 评论」串成闭环的完整博客工程，文章就是仓库里的 Markdown 文件。它由三部分组成：基于 Astro 的静态站点（部署到 Cloudflare Pages，自带口令门、访客分站与网页写作台）、部署在 Cloudflare Workers 上的 Twikoo 评论后端，以及一个原生 Android 离线写作 App。
@@ -32,14 +41,16 @@ Open Blog（藤笺）是一个把「写作 → 发布 → 阅读 → 评论」�
 
 **阅读体验**
 
-- 四季刊卷首随月份和昼夜切换，支持手动翻季、触屏轻扫与方向键。地址加 `?seed=数字` 可复现同一架紫藤。
+- 四季刊卷首随月份和昼夜切换，支持手动翻季、触屏轻扫与方向键。可在「本季目次」与跨季「最新文章」之间切换。插画暂时无法加载时会显示内嵌山水小景。
 - 文集、类目与寻章共用四季圆窗。文集支持信笺和紧凑列表，类目有线装书封，书目可按季节、月份和日期查找。
-- 双栏阅读、专注模式、字号与行宽设置、移动端目次、图片画廊、摘录卡片、相关篇章
-- Pagefind 全文搜索、⌘K / Ctrl K 快速跳转、OG 分享图。主站和访客版均不生成 RSS。
+- 桌面双栏与专注阅读，支持图片画廊、摘录卡片与相关篇章。手机读到正文中段，向上回滚一点就能从底栏打开目次、调整排版、收藏或跳到留言。
+- 页顶的「我的书房」可查看书签和接着读长文。书签和进度只保存在当前标签页，主站与访客分开记录。
+- 「寻章」支持 Pagefind 全文搜索和直达小节，也可单独搜索标题与类目。全文索引不可用时保留输入并自动改查当前目录。支持 ⌘K / Ctrl K 快速跳转和 OG 分享图，主站与访客版均不生成 RSS。
 - 字体用 Fontsource 自托管，普通页面不请求 Google Fonts
 
 **私密与访问控制**
 
+- 口令页和退出页使用随系统昼夜变化的内嵌插画，无需脚本或登录后资源。
 - 全站口令门：HMAC-SHA256 签名的会话 Cookie（HttpOnly、Secure、SameSite=Lax，30 天），所有页面 `noindex`
 - 访客分站：口令输错不提示，直接进入独立构建的分站；分站不含写作台与管理接口，也看不到被标记「对访客隐藏」的文章
 - 限速：同一 IP 一小时内输错 5 次，之后 24 小时即使口令正确也只能进分站
@@ -47,13 +58,14 @@ Open Blog（藤笺）是一个把「写作 → 发布 → 阅读 → 评论」�
 **写作方式**
 
 - `/desk/` 网页写作台：新建、编辑、删除文章，上传图片（自动转 WebP）与视频，切换「对访客隐藏」
-- 通过 GitHub Contents API 直接改写仓库，带 SHA 并发保护，保存即触发重新部署
+- 写作台跟随前台的季节和纸色。点「目次」可以按标题和行号跳到原稿。新稿默认保存为草稿并对访客隐藏，取消已有文章的隐藏时会先确认。
+- `Ctrl S` 或 `⌘ S` 只保存本机草稿。主动提交后通过 GitHub API 写入仓库，带 SHA 并发保护，提交触发重新部署。
 - Android App：列表、阅读、写作全离线，联网后一键增量同步
 
 **评论系统**
 
-- Twikoo 客户端随仓库自带（`web/public/vendor/twikoo/`），同源加载，国内访问不依赖公共 CDN；加载失败才回退 jsDelivr / unpkg，均带 SRI 校验
-- 评论区滚动到文末附近才加载，不拖慢首屏
+- Twikoo 客户端脚本与样式只从站内加载（`web/public/vendor/twikoo/`），保留 SRI 校验。评论服务地址仍由 `PUBLIC_TWIKOO_URL` 指定。
+- 留言区进入视口才加载，失败或超时可原地重试。聚焦留言框时隐去信纸水印，支持 Markdown 格式、预览和回复。
 - 后端也在仓库里（`twikoo/`），部署到 Cloudflare Workers，评论存 D1、图片存 R2，与博客共用一个 Cloudflare 账号即可
 
 ## 🧱 技术栈 / 架构
@@ -116,13 +128,14 @@ npm run deploy
 ```bash
 cd web
 pnpm lint          # ESLint
-pnpm test          # 33 条 node:test 单元测试
+pnpm run sync && pnpm exec tsc --noEmit
+pnpm test          # node:test 单元测试
 pnpm exec playwright install chromium firefox webkit
 pnpm test:build    # 使用合成文章和图片构建测试站
 pnpm test:browser  # 在测试站运行浏览器回归
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）在每次 push / PR 时跑 `pnpm lint`、`pnpm test`、`pnpm build`。
+GitHub Actions 在 push 和 PR 时检查代码、类型、单元测试与双站构建。PR 还会运行合成测试站和浏览器回归，使用 Chromium 验证主要流程，并用 Firefox 和 WebKit 补测字体、图库和焦点交互。
 
 ## 📂 目录结构
 

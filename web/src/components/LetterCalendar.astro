@@ -64,6 +64,7 @@ const entries = Astro.props.posts.map(({ data, id, filePath }) => [
 </section>
 
 <script>
+  import { rememberList } from "@/scripts/returnPath";
   const root = document.querySelector<HTMLElement>(".almanac")!;
   const entries: [string, string, string][] = JSON.parse(root.dataset.entries!);
   const months = [...new Set(entries.map(([date]) => date.slice(0, 7)))].sort();
@@ -137,14 +138,7 @@ const entries = Astro.props.posts.map(({ data, id, filePath }) => [
   // 仅从笺历进入文章时，沿用站内返回按钮的约定带回所选日期。
   letters.addEventListener("click", event => {
     if (!(event.target instanceof Element && event.target.closest("a"))) return;
-    try {
-      sessionStorage.setItem(
-        "backUrl",
-        "/archives/?day=" + letters.dataset.day + "#calendar"
-      );
-    } catch {
-      // 禁用存储时仍能正常打开文章。
-    }
+    rememberList("/archives/?day=" + letters.dataset.day + "#calendar");
   });
 </script>
 

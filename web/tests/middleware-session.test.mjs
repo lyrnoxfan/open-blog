@@ -102,3 +102,24 @@ test("versioned / hashed assets are cacheable, HTML and unversioned assets are n
     assert.equal(r.headers.get("Cache-Control"), expected, path);
   }
 });
+
+test("the illustrated gate and sign-out page need no scripts or protected assets", async () => {
+  for (const path of ["/posts/sample/?q=one&day=two", "/__logout"]) {
+    const response = await onRequest({
+      request: new Request("https://t.invalid" + path),
+      env: makeEnv(), data: {},
+      next: () => assert.fail("the gate must not request private content"),
+    });
+    const page = await response.text();
+    assert.match(response.headers.get("Cache-Control"), /no-store/);
+    assert.match(response.headers.get("Content-Security-Policy"), /default-src 'none'/);
+    assert.doesNotMatch(page, /<(?:script|img|link)\b/i);
+    assert.match(page, /<svg class="lake"/);
+    if (path.startsWith("/posts")) {
+      assert.match(page, /name="returnTo" value="\/posts\/sample\/\?q=one&amp;day=two"/);
+      assert.match(page, /type="password" autocomplete="current-password"/);
+    } else {
+      assert.match(page, /method="post" action="\/__logout"/);
+    }
+  }
+});

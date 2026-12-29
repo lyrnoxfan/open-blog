@@ -1,4 +1,6 @@
 ---
+import IconBookmark from "@/assets/icons/IconBookmark.svg";
+import ReadingShelf from "./ReadingShelf.astro";
 import IconMoon from "@/assets/icons/IconMoon.svg";
 import IconSunHigh from "@/assets/icons/IconSunHigh.svg";
 import IconShuffle from "@/assets/icons/IconShuffle.svg";
@@ -62,6 +64,20 @@ const hasPosts = (await getCollection("blog", postFilter)).length > 0;
           <IconSearch class="size-4.5 shrink-0" aria-hidden="true" />
         </button>
       )}
+      {hasPosts && (
+        <button
+          type="button"
+          class="site-icon"
+          aria-label="打开书签与续读"
+          id="shelf-open"
+          title="书签与续读"
+          aria-haspopup="dialog"
+          aria-controls="reading-shelf"
+          hidden
+        >
+          <IconBookmark class="size-5" aria-hidden="true" />
+        </button>
+      )}
       {SITE.lightAndDarkMode && (
         <button
           type="button"
@@ -97,6 +113,7 @@ const hasPosts = (await getCollection("blog", postFilter)).length > 0;
     </div>
   </div>
 </header>
+{hasPosts && <ReadingShelf />}
 
 <style>
   .masthead {
@@ -191,6 +208,13 @@ const hasPosts = (await getCollection("blog", postFilter)).length > 0;
       border-color var(--dur),
       box-shadow var(--dur);
   }
+  #shelf-open[hidden] {
+    display: none;
+  }
+  #shelf-open[data-marked] svg {
+    fill: var(--wisteria);
+    color: var(--wisteria);
+  }
   .site-icon:hover {
     background: var(--wisteria-mist);
     color: var(--wisteria);
@@ -280,7 +304,23 @@ const hasPosts = (await getCollection("blog", postFilter)).length > 0;
       margin-inline-end: -0.5rem;
     }
   }
-  @media (width < 415px) {
+  @media (width < 905px) {
+    .site-actions:has(#shelf-open:not([hidden])) .random-link {
+      display: none;
+    }
+  }
+  @media (width < 360px) {
+    .site-icon {
+      width: 2.5rem;
+    }
+    .brand {
+      gap: 0.25rem;
+    }
+    .site-head {
+      gap: 0.2rem;
+    }
+  }
+  @media (width < 435px) {
     .brand-sub {
       display: none;
     }

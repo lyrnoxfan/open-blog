@@ -1,4 +1,5 @@
 ---
+import LakeSketch from "./LakeSketch.astro";
 const tools = [
   ["bold", "加粗", "M6 4h7a4 4 0 0 1 0 8H6zm0 8h8a4 4 0 0 1 0 8H6z"],
   ["italic", "斜体", "M10 4h10M4 20h10M15 4 9 20"],
@@ -43,6 +44,9 @@ const tools = [
     ))}
     <span role="status"></span>
   </div>
+  <span class="letter-watermark" aria-hidden="true">
+    <LakeSketch />
+  </span>
 </template>
 <script>
   // 每个回复框使用自己的选区，保留 Twikoo 的字数校验、预览与提交事件。

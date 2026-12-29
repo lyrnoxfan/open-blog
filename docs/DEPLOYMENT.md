@@ -16,6 +16,7 @@
 | `GITHUB_TOKEN` | 写作台 | Contents 读写权限的 GitHub Token |
 | `GITHUB_REPO` | 写作台 | `your-username/your-repo` |
 | `GITHUB_BRANCH` | — | 目标分支，省略用仓库默认分支 |
+| `PUBLIC_TWIKOO_URL` | 评论功能 | 构建时填写 Twikoo Worker 的完整地址，或配置同源代理后填写 `/api/twikoo` |
 | `TWIKOO_PROXY_SECRET` | — | 使用 `/api/twikoo` 同源代理时的共享密钥 |
 | `TWIKOO_UPSTREAM` | — | 同源代理的上游地址（如你的 Twikoo Worker） |
 | `PUBLIC_GOOGLE_SITE_VERIFICATION` | — | Google 站长验证 |

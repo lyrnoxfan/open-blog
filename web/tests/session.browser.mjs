@@ -120,10 +120,16 @@ async function fixture(t) {
     }
   });
   await new Promise(r => server.listen(0, "::", r));
-  t.after(() => new Promise(r => server.close(r)));
+
   const origin = `https://localhost:${server.address().port}`;
   const context = await browser.newContext();
-  t.after(() => context.close());
+  t.after(async () => {
+    await context.close();
+    await new Promise(resolve => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
+  });
   const page = await context.newPage();
   async function auth() {
     await page.goto(origin + "/");

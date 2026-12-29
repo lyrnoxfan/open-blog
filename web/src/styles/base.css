@@ -188,7 +188,9 @@
   ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 任何非零时长都会给原本没有过渡的元素加上 transition: all，
+       使调字号时读取到上一帧的行高。 */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

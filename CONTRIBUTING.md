@@ -13,10 +13,12 @@
 cd web
 pnpm install
 pnpm lint
+pnpm run sync && pnpm exec tsc --noEmit
 pnpm test          # node:test 单元测试
 pnpm build         # astro build + Pagefind + 访客分站
-pnpm test:browser  # Playwright 浏览器回归（先 npx playwright install chromium）
-pnpm test:build    # 合成文章跑完整构建断言
+pnpm exec playwright install chromium firefox webkit
+pnpm test:build    # 用合成文章和图片构建隔离测试站
+pnpm test:browser  # 在上一步生成的站点上运行 Playwright 回归
 ```
 
 Android 与 Twikoo 的本地运行方式见根目录 README 的「快速开始」。

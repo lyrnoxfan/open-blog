@@ -1,6 +1,6 @@
 ---
 /**
- * Twikoo 评论。加载逻辑（多 CDN 回退、等字段就绪再显示）保持不变；
+ * Twikoo 评论。仅使用自托管资源，等字段就绪再显示。
  * Twikoo 挂载时会把 #tcomment 整个替换成自己的 #twikoo，所以样式挂在外层 #comments-box 上，
  * 用 id 前缀压过 Twikoo 自带样式，统一为纸面输入框、藤紫按钮，不依赖 !important。
  */
@@ -27,18 +27,9 @@ const isGuest = process.env.GUEST_BUILD === "1";
     const CONTAINER_ID = "tcomment";
     const SCRIPT_ID = "twikoo-script";
     const STYLE_ID = "twikoo-style";
-    // 不用 cdn.staticfile.org：2024 年 polyfill.io 供应链投毒的同一运营方（Funnull）
-    // 优先用仓库自带的同源副本（public/vendor/twikoo），国内访问不依赖公共 CDN
-    const TWIKOO_SRC_LIST = [
-      "/vendor/twikoo/2.0.17/twikoo.all.min.js",
-      "https://cdn.jsdelivr.net/npm/twikoo@2.0.17/dist/twikoo.all.min.js",
-      "https://unpkg.com/twikoo@2.0.17/dist/twikoo.all.min.js",
-    ];
-    const TWIKOO_STYLE_LIST = [
-      "/vendor/twikoo/2.0.17/twikoo.css",
-      "https://cdn.jsdelivr.net/npm/twikoo@2.0.17/dist/twikoo.css",
-      "https://unpkg.com/twikoo@2.0.17/dist/twikoo.css",
-    ];
+    // 私人站点只读取站内版本，失败后允许原地重试。
+    const TWIKOO_SRC = "/vendor/twikoo/2.0.17/twikoo.all.min.js";
+    const TWIKOO_STYLE = "/vendor/twikoo/2.0.17/twikoo.css";
     const SRI_JS =
       "sha384-IBW7zudCCJTS7QlDwegMd4euql+voswEFDtdKV+Hpp4ExxQPsAQOqWMeXsTYZxo5";
     const SRI_CSS =
@@ -50,113 +41,89 @@ const isGuest = process.env.GUEST_BUILD === "1";
     ).href;
     const LANG = "zh-CN";
     const EMPTY_HINT_HTML =
-      '<p class="tk-fallback">暂时无法加载留言。<button type="button">重新加载</button></p>';
+      '<p class="tk-fallback" role="status">暂时无法加载留言。<button type="button">重新加载</button></p>';
 
-    function loadStyle(href) {
-      return new Promise((resolve, reject) => {
-        const existing = document.getElementById(STYLE_ID);
-        if (existing) {
-          resolve(existing);
-          return;
-        }
-        const link = document.createElement("link");
-        link.id = STYLE_ID;
-        link.rel = "stylesheet";
-        link.href = href;
-        link.integrity = SRI_CSS;
-        link.crossOrigin = "anonymous";
-        link.dataset.astroTransitionPersist = "";
-        link.onload = () => resolve(link);
-        link.onerror = () => {
-          link.remove();
-          reject(new Error("Twikoo 样式加载失败"));
-        };
-        document.head.appendChild(link);
-      });
+    async function withDeadline(promise, ms) {
+      let timer;
+      try {
+        return await Promise.race([
+          promise,
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error("留言加载超时")), ms);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
-    async function ensureTwikooStyle() {
+    async function loadAsset(element, id, integrity) {
+      element.id = id;
+      element.integrity = integrity;
+      element.crossOrigin = "anonymous";
+      element.dataset.astroTransitionPersist = "";
+      try {
+        await withDeadline(
+          new Promise((resolve, reject) => {
+            element.onload = resolve;
+            element.onerror = reject;
+            document.head.appendChild(element);
+          }),
+          10000
+        );
+      } catch (error) {
+        element.remove();
+        throw error;
+      } finally {
+        element.onload = element.onerror = null;
+      }
+    }
+    async function loadStyle() {
       if (document.getElementById(STYLE_ID)) return;
-      let lastError;
-      for (const href of TWIKOO_STYLE_LIST) {
-        try {
-          await loadStyle(href);
-          return;
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      throw lastError ?? new Error("Twikoo 样式加载失败");
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = TWIKOO_STYLE;
+      await loadAsset(link, STYLE_ID, SRI_CSS);
+    }
+    async function loadScript() {
+      if (window.twikoo?.init) return;
+      document.getElementById(SCRIPT_ID)?.remove();
+      const script = document.createElement("script");
+      script.src = TWIKOO_SRC;
+      script.async = true;
+      await loadAsset(script, SCRIPT_ID, SRI_JS);
     }
 
-    function loadScript(src) {
-      return new Promise((resolve, reject) => {
-        if (window.twikoo?.init) {
-          resolve(window.twikoo);
-          return;
-        }
-        const previous = document.getElementById(SCRIPT_ID);
-        if (previous) previous.remove();
-        const script = document.createElement("script");
-        script.id = SCRIPT_ID;
-        script.src = src;
-        script.integrity = SRI_JS;
-        script.crossOrigin = "anonymous";
-        script.async = true;
-        script.dataset.astroTransitionPersist = "";
-        script.onload = () => {
-          if (window.twikoo?.init) {
-            resolve(window.twikoo);
-          } else {
-            reject(new Error("Twikoo 未挂载到 window"));
-          }
-        };
-        script.onerror = () => reject(new Error("Twikoo 脚本加载失败"));
-        document.head.appendChild(script);
-      });
-    }
-
-    async function loadTwikooScript() {
-      if (window.twikoo?.init) return window.twikoo;
-      let lastError;
-      for (const src of TWIKOO_SRC_LIST) {
-        try {
-          return await loadScript(src);
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      throw lastError ?? new Error("Twikoo 加载失败");
-    }
-
+    let fieldsObserver;
     async function initTwikoo() {
       const container = document.getElementById(CONTAINER_ID);
       if (!container) return;
       try {
-        await ensureTwikooStyle();
-        const twikoo = await loadTwikooScript();
-        container.innerHTML = "";
-        await twikoo.init({
-          envId: ENV_ID,
-          el: `#${CONTAINER_ID}`,
-          path: location.pathname.replace(/\/$/, ""),
-          lang: LANG,
-        });
+        const assets = await Promise.allSettled([loadScript(), loadStyle()]);
+        if (assets.some(asset => asset.status === "rejected")) {
+          showEmptyHint();
+          return;
+        }
+        await withDeadline(
+          window.twikoo.init({
+            envId: ENV_ID,
+            el: `#${CONTAINER_ID}`,
+            path: location.pathname.replace(/\/$/, ""),
+            lang: LANG,
+          }),
+          12000
+        );
         // Twikoo 挂载时会把 #tcomment 整个替换成 #twikoo，原 container 已脱离文档；
         // 补名称 / 观察重绘都必须挂在稳定的外层 #comments-box 上。
         const a11yRoot = document.getElementById("comments-box") ?? container;
         patchA11y(a11yRoot);
         // Twikoo 会在登录、发表、翻页时重绘输入区，重绘后补一次可访问名称
-        new MutationObserver(() => patchA11y(a11yRoot)).observe(a11yRoot, {
+        fieldsObserver?.disconnect();
+        fieldsObserver = new MutationObserver(() => patchA11y(a11yRoot));
+        fieldsObserver.observe(a11yRoot, {
           childList: true,
           subtree: true,
         });
-        // 就绪检测与失败兜底都针对「当前在文档里的」评论根节点，而不是已被替换掉的旧 #tcomment
-        // 挂载 1.2s 后仍是空的就显示失败提示（与就绪检测并行，不用等 10s 超时）
-        window.setTimeout(() => {
-          const root = liveRoot();
-          if (!root || root.innerHTML.trim() === "") showEmptyHint();
-        }, 1200);
         await revealWhenReady(a11yRoot);
       } catch {
         showEmptyHint();
@@ -175,14 +142,14 @@ const isGuest = process.env.GUEST_BUILD === "1";
     }
 
     function showEmptyHint() {
-      let root = liveRoot();
-      if (!root) {
-        const box = document.getElementById("comments-box");
-        if (!box) return;
-        root = document.createElement("div");
-        root.id = CONTAINER_ID;
-        box.appendChild(root);
-      }
+      fieldsObserver?.disconnect();
+      // 将迟到的挂载与重试隔开，避免重绘覆盖重试按钮。
+      const box = document.getElementById("comments-box");
+      if (!box) return;
+      const root = document.createElement("div");
+      const previous = liveRoot();
+      if (previous) previous.replaceWith(root);
+      else box.appendChild(root);
       root.innerHTML = EMPTY_HINT_HTML;
       root.querySelector("button").addEventListener("click", () => {
         const next = document.createElement("div");
@@ -224,6 +191,10 @@ const isGuest = process.env.GUEST_BUILD === "1";
             "aria-label",
             field.closest(".tk-comment") ? "回复内容" : "留言内容"
           );
+          if (!field.placeholder?.trim())
+            field.placeholder = field.closest(".tk-comment")
+              ? "写下你的回复…"
+              : "在这里留下几句话…";
           const group = field.closest(".tk-textarea");
           if (group && !group.querySelector(".ink-tools")) {
             const tools = document.getElementById("comment-format");
@@ -285,11 +256,13 @@ const isGuest = process.env.GUEST_BUILD === "1";
           if (finished) return;
           finished = true;
           observer.disconnect();
+          clearTimeout(emptyCheck);
           clearTimeout(fallback);
           requestAnimationFrame(() =>
             requestAnimationFrame(() => {
               const root = liveRoot();
-              if (root) reveal(root);
+              if (root?.innerHTML.trim()) reveal(root);
+              else showEmptyHint();
               resolve();
             })
           );
@@ -313,6 +286,9 @@ const isGuest = process.env.GUEST_BUILD === "1";
           attributes: true,
           attributeFilter: ["class", "style"],
         });
+        const emptyCheck = window.setTimeout(() => {
+          if (!liveRoot()?.innerHTML.trim()) finish();
+        }, 1200);
         const fallback = window.setTimeout(finish, 10000);
         check();
       });
@@ -426,7 +402,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
     border: 1px solid var(--rule);
     border-top: 2px solid var(--wisteria);
     background: var(--surface);
-    border-radius: 3px;
+    border-radius: 0.35rem 0.35rem 0.9rem 0.9rem;
     box-shadow:
       0 4px 0 -2px var(--paper),
       0 5px 0 -2px var(--rule-strong);
@@ -436,7 +412,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
       box-shadow var(--dur);
   }
   #comments-box :global(.tk-submit:focus-within) {
-    border-color: var(--w3);
+    border-color: var(--wisteria);
     box-shadow:
       0 0 0 3px var(--wisteria-mist),
       var(--shadow-sm);
@@ -491,11 +467,33 @@ const isGuest = process.env.GUEST_BUILD === "1";
     flex-direction: column;
     min-width: 0;
   }
-  #comments-box :global(.ink-tools + .tk-textarea__inner) {
+  #comments-box :global(.letter-watermark) {
+    position: absolute;
+    pointer-events: none;
+    inset: auto 1px 1px auto;
+    height: 7.9rem;
+    aspect-ratio: 1.5;
+    max-width: 80%;
+    opacity: 0.62;
+    border-radius: 0 0 0.7rem;
+    overflow: hidden;
+    mask-image:
+      linear-gradient(to right, transparent, black 55%),
+      linear-gradient(transparent, black 58%, transparent);
+    mask-composite: intersect;
+  }
+  #comments-box
+    :global(
+      .tk-textarea:has(textarea:not(:placeholder-shown), textarea:focus)
+        .letter-watermark
+    ) {
+    display: none;
+  }
+  #comments-box :global(.tk-textarea:has(.ink-tools) .tk-textarea__inner) {
     border-radius: 0 0 0.7rem 0.7rem;
   }
   #comments-box :global(.tk-submit .tk-textarea__inner) {
-    min-height: 8.7rem;
+    min-height: 9.5rem;
     padding: 0.85rem 1rem 1.85rem;
     font-size: 1rem;
     line-height: 1.9rem;
@@ -519,6 +517,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
     box-shadow: 0 0 0 2px var(--wisteria-soft);
   }
   #comments-box :global(.tk-input__count) {
+    z-index: 1;
     background: var(--tk-paper);
     padding: 0 0.3rem;
     color: var(--ink-soft);

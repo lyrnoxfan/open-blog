@@ -277,3 +277,231 @@ test("chromium: create a local illustrated excerpt only from article text", asyn
   await page.click(".jump-comments");
   assert.equal(new URL(page.url()).hash, "#comments-title");
 });
+
+test("bookmarks stay in this tab and edition and only link to the active catalog", async t => {
+  const page = await readingPage(t, { width: 320, height: 640 });
+  const mark = page.locator("#mark-post");
+  const open = page.locator("#shelf-open");
+  const shelf = page.locator("#reading-shelf");
+  const items = shelf.locator("li a");
+  await mark.click();
+  assert.equal(await mark.getAttribute("aria-pressed"), "true");
+  const stored = await page.evaluate(() => sessionStorage.getItem("blog-shelf:main"));
+  assert.ok(stored);
+  assert.doesNotMatch(stored, /Fixture|fixture|posts|http/);
+  assert.equal(await page.evaluate(() => localStorage.getItem("blog-shelf:main")), null);
+  await page.goto(origin + "/");
+  await open.click();
+  assert.equal(await items.count(), 1);
+  assert.equal(await items.first().getAttribute("href"), "/posts/public-fixture/");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "shelf-open");
+  await page.evaluate(() => sessionStorage.setItem("blog-shelf:guest",
+    JSON.stringify({ marks: ["stale-id"], progress: [["unknown", 0.6]] })));
+  await page.goto(origin + "/__guest/");
+  await open.click();
+  assert.equal(await items.count(), 0);
+  assert.ok(await shelf.locator(".empty").isVisible());
+  await page.goto(origin + "/posts/public-fixture/");
+  assert.equal(await mark.getAttribute("aria-pressed"), "true");
+  await open.click();
+  await shelf.locator(".remove").click();
+  assert.equal(await items.count(), 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await mark.getAttribute("aria-pressed"), "false");
+  assert.equal(await page.innerText("#mark-status"), "");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("blog-shelf:main")), null);
+});
+
+test("the reading shelf jumps to a saved position without storing article text and clears finished items", async t => {
+  const page = await readingPage(t);
+  await page.addInitScript(() => {
+    document.addEventListener("readystatechange", () => {
+      if (document.readyState === "interactive") {
+        const article = document.querySelector("#article");
+        if (article) article.style.minHeight = "500vh";
+      }
+    });
+  });
+  await page.reload();
+  const article = page.locator("#article");
+  await article.evaluate(el => window.scrollTo({
+    top: scrollY + el.getBoundingClientRect().top + el.offsetHeight * 0.42,
+    behavior: "instant",
+  }));
+  await page.goto(origin + "/");
+  await page.click("#shelf-open");
+  const jump = page.locator("#reading-shelf .item");
+  assert.match(await jump.innerText(), /42%/);
+  await jump.click();
+  await page.waitForURL(origin + "/posts/public-fixture/");
+  await page.waitForFunction(() => {
+    const rect = document.querySelector("#article").getBoundingClientRect();
+    return Math.abs(-rect.y / rect.height - .42) < .02;
+  });
+  await article.evaluate(el => el.scrollIntoView({ block: "end", behavior: "instant" }));
+  await page.goto(origin + "/");
+  await page.click("#shelf-open");
+  await page.click("#reading-shelf [data-list=progress]");
+  assert.equal(await jump.count(), 0);
+});
+
+test("blocked tab storage leaves reading available and reports unsaved marks", async t => {
+  const page = await readingPage(t);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() { throw new DOMException("Blocked", "SecurityError"); },
+    });
+  });
+  await page.reload();
+  await page.click("#mark-post");
+  assert.match(await page.innerText("#mark-status"), /未能保存/);
+  assert.equal(await page.getAttribute("#mark-post", "aria-pressed"), "false");
+  await page.click("#shelf-open");
+  assert.ok(await page.locator("#reading-shelf .empty").isVisible());
+});
+
+test("the comment loader retries local assets without contacting a public CDN", async t => {
+  const page = await readingPage(t);
+  const cdns = [];
+  let attempts = 0;
+  page.on("request", req => {
+    if (/jsdelivr\.net|unpkg\.com/.test(req.url())) cdns.push(req.url());
+  });
+  await page.route("**/vendor/twikoo/**/twikoo.all.min.js", route =>
+    ++attempts === 1 ? route.abort() : route.fallback()
+  );
+  await page.route("**/api/twikoo", route => route.fulfill({ json: { data: [], count: 0, config: {} } }));
+  await page.locator("#comments-box").scrollIntoViewIfNeeded();
+  await page.locator(".tk-fallback button").click({ timeout: 5000 });
+  await page.locator("#comments-box textarea").first().waitFor({ timeout: 10000 });
+  assert.equal(attempts, 2);
+  assert.deepEqual(cdns, []);
+});
+
+test("short phone viewports keep reading controls accessible and tuck the dock away early", async t => {
+  const page = await readingPage(t, { width: 320, height: 568 });
+  const cover = await page.locator(".reading-art").boundingBox();
+  assert.ok(cover.height <= 85);
+  assert.ok((await page.locator("#rs-toggle").boundingBox()).height >= 44);
+  await page.evaluate(() => window.scrollTo({top: 50, behavior: "instant"}));
+  await page.locator("#app-dock[data-hidden]").waitFor({state:"attached", timeout:3000});
+  await page.evaluate(() => window.scrollTo({top: 0, behavior: "instant"}));
+  await page.locator("#app-dock:not([data-hidden])").waitFor({state:"attached", timeout:3000});
+});
+
+test("swiping back through a long article reveals settings and synchronised bookmarks in reach", async t => {
+  const page = await readingPage(t, { width: 320, height: 640 });
+  await page.locator("#article").evaluate(el => {
+    el.replaceChildren(
+      ...Array.from({ length: 80 }, (_, i) => {
+        const p = document.createElement("p");
+        p.textContent = "第" + i + "段。" + "正文".repeat(30);
+        return p;
+      })
+    );
+  });
+  const anchor = page.locator("#article p").nth(20);
+  await anchor.evaluate(el =>
+    el.scrollIntoView({ block: "start", behavior: "instant" })
+  );
+  await page.waitForSelector("#app-dock[data-hidden][data-reading]", {
+    state: "attached",
+    timeout: 3000,
+  });
+  await page.evaluate(() => scrollBy({ top: -80, behavior: "instant" }));
+  await page.waitForSelector("#app-dock:not([data-hidden])[data-reading]", {
+    timeout: 3000,
+  });
+  const dock = page.locator("#app-dock");
+  const bounds = await dock.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  await page.click("#dock-mark");
+  assert.equal(await page.getAttribute("#mark-post", "aria-pressed"), "true");
+  await page.click("#dock-settings");
+  const rect = await page.locator("#rs-panel").boundingBox();
+  assert.ok(rect.y >= 0 && rect.y + rect.height < bounds.y);
+  const initial = await anchor.boundingBox();
+  await page.click('[data-reading-size="large"]');
+  const after = await anchor.boundingBox();
+  assert.ok(Math.abs(after.y - initial.y) < 35);
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    "dock-settings"
+  );
+  await page.locator('#app-dock [href="#comments-title"]').click();
+  await page.waitForURL("**/#comments-title");
+  await page.waitForSelector("#app-dock:not([data-reading])", {
+    state: "attached",
+    timeout: 3000,
+  });
+});
+
+test("comment startup has a deadline and an abandoned mount cannot replace the retried form", async t => {
+  const page = await readingPage(t);
+  await page.clock.install();
+  await page.evaluate(() => {
+    let first = true;
+    window.twikoo = {
+      async init({ el }) {
+        const target = document.querySelector(el);
+        if (first) {
+          first = false;
+          await new Promise(resolve => {
+            window.resumeMount = resolve;
+          });
+          target.textContent = "late";
+        } else
+          target.innerHTML =
+            '<div class="tk-submit"><textarea></textarea></div>';
+      },
+    };
+  });
+  await page.locator("#comments-box").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => !!window.resumeMount);
+  await page.clock.fastForward(13000);
+  await page.click(".tk-fallback button", { timeout: 3000 });
+  await page.waitForSelector("#comments-box .twikoo-ready textarea", {
+    timeout: 3000,
+  });
+  await page.evaluate(() => window.resumeMount());
+  assert.equal(await page.locator("#comments-box textarea").count(), 1);
+  assert.ok(await page.isHidden(".mail-wait"));
+});
+
+test("a stalled comment script frees its retry button and keeps the loaded stylesheet", async t => {
+  const page = await readingPage(t);
+  await page.clock.install();
+  let stalled;
+  let styles = 0;
+  page.on("request", req => {
+    if (req.url().endsWith("/twikoo.css")) styles++;
+  });
+  await page.route("**/vendor/twikoo/**/twikoo.all.min.js", route => {
+    if (stalled) return route.fallback();
+    stalled = route;
+  });
+  await page.route("**/api/twikoo", route =>
+    route.fulfill({
+      json: { data: [], count: 0, config: { DISPLAYED_FIELDS: "nick" } },
+    })
+  );
+  await page.locator("#comments-box").scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#twikoo-style")?.sheet &&
+      document.querySelector("#twikoo-script")
+  );
+  await page.clock.fastForward(11000);
+  const retry = page.locator(".tk-fallback button");
+  await retry.waitFor({ timeout: 5000 });
+  await stalled.abort();
+  await retry.click();
+  await page
+    .locator(".twikoo-ready textarea")
+    .first()
+    .waitFor({ timeout: 8000 });
+  assert.equal(styles, 1);
+  assert.equal(await page.locator("#twikoo-script").count(), 1);
+});
