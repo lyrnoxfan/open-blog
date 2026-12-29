@@ -1,77 +1,90 @@
 ---
 /**
  * 文章侧栏目次：宽屏（≥1280px）固定在正文栏右侧，滚动时高亮当前小节。
- * 窄屏用左下角的「目次」按钮打开底部抽屉（<dialog>），带 Esc/点外部关闭。
+ * 平板用左下角按钮，手机用底栏里的「目次」按钮打开底部抽屉（<dialog>），带 Esc/点外部关闭。
  */
 import type { MarkdownHeading } from "astro";
-import IconHash from "@/assets/icons/IconHash.svg";
+import IconList from "@/assets/icons/IconList.svg";
 
-type Props = { headings: MarkdownHeading[] };
-const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
+type Props = { items: MarkdownHeading[] };
+const { items } = Astro.props;
 ---
 
-{items.length >= 2 && (
-  <>
-    <aside class="post-toc" aria-label="目次" data-pagefind-ignore>
-      <p class="post-toc-title eyebrow">目次</p>
-      <ol>
-        {items.map(h => (
-          <li class:list={[h.depth === 3 && "sub"]}>
-            <a href={`#${h.slug}`} data-toc-link={h.slug}>
-              {h.text}
-            </a>
-          </li>
-        ))}
-      </ol>
-    </aside>
+<aside class="post-toc" aria-label="目次" data-pagefind-ignore>
+  <p class="post-toc-title eyebrow">目次</p>
+  <ol>
+    {items.map(h => (
+      <li class:list={[h.depth === 3 && "sub"]}>
+        <a href={`#${h.slug}`} data-toc-link={h.slug}>
+          {h.text}
+        </a>
+      </li>
+    ))}
+  </ol>
+</aside>
 
-    <button
-      type="button"
-      id="toc-mobile-toggle"
-      class="toc-mobile-toggle"
-      aria-haspopup="dialog"
-      aria-controls="toc-mobile-dialog"
-    >
-      <IconHash class="size-4" aria-hidden="true" />
-      <span>目次</span>
+<button
+  type="button"
+  id="toc-mobile-toggle"
+  class="toc-mobile-toggle"
+  aria-label="打开目次"
+  aria-haspopup="dialog"
+  aria-controls="toc-mobile-dialog"
+>
+  <IconList class="size-4" aria-hidden="true" />
+  <span>目次</span>
+</button>
+<dialog
+  id="toc-mobile-dialog"
+  class="toc-mobile-dialog"
+  aria-labelledby="toc-mobile-title"
+>
+  <div class="toc-mobile-head">
+    <p id="toc-mobile-title" class="post-toc-title eyebrow">
+      目次
+    </p>
+    <button type="button" class="toc-mobile-close" aria-label="关闭目次">
+      关闭
     </button>
-    <dialog
-      id="toc-mobile-dialog"
-      class="toc-mobile-dialog"
-      aria-labelledby="toc-mobile-title"
-    >
-      <div class="toc-mobile-head">
-        <p id="toc-mobile-title" class="post-toc-title eyebrow">目次</p>
-        <button type="button" class="toc-mobile-close" aria-label="关闭目次">
-          关闭
-        </button>
-      </div>
-      <nav aria-label="目次">
-        <ol>
-          {items.map(h => (
-            <li class:list={[h.depth === 3 && "sub"]}>
-              <a href={`#${h.slug}`} data-toc-link={h.slug}>
-                {h.text}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
-    </dialog>
-  </>
-)}
+  </div>
+  <nav aria-label="目次">
+    <ol>
+      {items.map(h => (
+        <li class:list={[h.depth === 3 && "sub"]}>
+          <a href={`#${h.slug}`} data-toc-link={h.slug}>
+            {h.text}
+          </a>
+        </li>
+      ))}
+    </ol>
+  </nav>
+</dialog>
 
 <script>
+  // 只滚动目次自身；scrollIntoView 还可能带动正文跳动。
+  function revealCurrent(panel: HTMLElement) {
+    const active = panel.querySelector("[aria-current]");
+    if (!active || !panel.clientHeight) return;
+    const { top, bottom } = active.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    if (top < bounds.top) panel.scrollTop += top - bounds.top;
+    else if (bottom > bounds.bottom) panel.scrollTop += bottom - bounds.bottom;
+  }
+
   function initToc() {
+    const sidebar = document.querySelector<HTMLElement>(".post-toc");
+    if (!sidebar || sidebar.dataset.bound) return;
+    sidebar.dataset.bound = "1";
     const links = Array.from(
       document.querySelectorAll<HTMLAnchorElement>("[data-toc-link]")
     );
-    if (!links.length) return;
     const targets = links
+      .filter(a => sidebar.contains(a))
       .map(a => document.getElementById(a.dataset.tocLink!))
       .filter((el): el is HTMLElement => !!el);
 
     let ticking = false;
+    let previous: string | null = null;
     const update = () => {
       ticking = false;
       const line = window.innerHeight * 0.25;
@@ -80,11 +93,14 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
         if (el.getBoundingClientRect().top <= line) current = el.id;
         else break;
       }
+      if (current === previous) return;
+      previous = current;
       for (const a of links) {
         if (a.dataset.tocLink === current)
           a.setAttribute("aria-current", "true");
         else a.removeAttribute("aria-current");
       }
+      revealCurrent(sidebar);
     };
     const onScroll = () => {
       if (!ticking) {
@@ -93,15 +109,25 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
       }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", () => {
+      update();
+      revealCurrent(sidebar);
+    });
     update();
 
     const dialog = document.getElementById(
       "toc-mobile-dialog"
     ) as HTMLDialogElement | null;
-    const toggle = document.getElementById("toc-mobile-toggle");
-    if (dialog && toggle && !dialog.dataset.bound) {
-      dialog.dataset.bound = "1";
-      toggle.addEventListener("click", () => dialog.showModal());
+    if (dialog) {
+      for (const toggle of document.querySelectorAll(
+        '[aria-controls="toc-mobile-dialog"]'
+      )) {
+        toggle.addEventListener("click", () => {
+          dialog.showModal();
+          const panel = dialog.querySelector("nav");
+          if (panel) revealCurrent(panel);
+        });
+      }
       dialog.addEventListener("click", e => {
         if (e.target === dialog) dialog.close();
       });
@@ -123,7 +149,7 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
   }
   .toc-mobile-dialog {
     width: min(92vw, 30rem);
-    max-height: 70vh;
+    max-height: 70dvh;
     margin: auto auto 0;
     border: 1px solid var(--rule);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -133,7 +159,7 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
     box-shadow: var(--shadow-lg);
   }
   .toc-mobile-dialog::backdrop {
-    background: rgb(28 22 16 / 45%);
+    background: rgb(20 16 38 / 45%);
   }
   .toc-mobile-head {
     display: flex;
@@ -143,7 +169,7 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
     padding: 0.9rem 1.1rem 0.7rem;
   }
   .toc-mobile-close {
-    min-height: 2rem;
+    min-height: 2.75rem;
     padding-inline: 0.8rem;
     border-radius: 999px;
     color: var(--ink-soft);
@@ -154,8 +180,9 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
   }
   .toc-mobile-dialog nav {
     overflow-y: auto;
-    max-height: calc(70vh - 3.5rem);
-    padding: 0.4rem 1.1rem 1.2rem;
+    max-height: calc(70dvh - 4.75rem);
+    overscroll-behavior: contain;
+    padding: 0.75rem 1.1rem calc(1.2rem + var(--safe-bottom));
   }
   .toc-mobile-dialog ol {
     list-style: none;
@@ -168,17 +195,19 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
     display: block;
     border-inline-start: 2px solid transparent;
     margin-inline-start: -1px;
-    padding: 0.55rem 0 0.55rem 0.8rem;
+    padding: 0.7rem 0.45rem 0.7rem 0.85rem;
+    overflow-wrap: anywhere;
     color: var(--ink-soft);
     font-size: 0.9375rem;
     line-height: 1.5;
   }
   .toc-mobile-dialog a[aria-current="true"] {
+    background: linear-gradient(90deg, var(--wisteria-soft), transparent);
     border-color: var(--wisteria);
     color: var(--wisteria);
     font-weight: 600;
   }
-  @media (width < 1280px) {
+  @media (800px <= width < 1280px) {
     .toc-mobile-toggle {
       position: fixed;
       left: 1rem;
@@ -204,7 +233,13 @@ const items = Astro.props.headings.filter(h => h.depth === 2 || h.depth === 3);
       box-shadow: var(--shadow-lg);
     }
   }
-  @media (width < 380px) {
+  @media (800px <= width < 912px) {
+    .toc-mobile-toggle {
+      left: min(1rem, (100vw - var(--measure) - 5.5rem) / 4);
+      width: 2.75rem;
+      justify-content: center;
+      padding: 0;
+    }
     .toc-mobile-toggle span {
       display: none;
     }

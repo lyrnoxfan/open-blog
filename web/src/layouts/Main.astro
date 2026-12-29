@@ -1,31 +1,18 @@
 ---
-/**
- * 列表类页面（文集 / 类目 / 书目 / 寻章）的统一页头与主体。
- * mark：页头右上角那个极淡的大字（如「集」「类」），只作留白里的衬底。
- */
-type Props = {
-  pageTitle: string;
-  pageDesc?: string;
-  eyebrow?: string;
-  mark?: string;
-};
+import PageIntro from "@/components/PageIntro.astro";
+import type { ComponentProps } from "astro/types";
 
-const { pageTitle, pageDesc, eyebrow, mark } = Astro.props;
-const backUrl = Astro.url.pathname;
+type Props = ComponentProps<typeof PageIntro>;
+const { side = true, ...intro } = Astro.props;
 ---
 
-<main id="main-content" data-backurl={backUrl} class="app-layout pb-12">
-  <header class="page-head rise">
-    {mark && (
-      <span class="page-mark" aria-hidden="true">
-        {mark}
-      </span>
-    )}
-    {eyebrow && <p class="eyebrow">{eyebrow}</p>}
-    <h1>{pageTitle}</h1>
-    {pageDesc && <p class="lead">{pageDesc}</p>}
-  </header>
-  <div class="rise rise-1">
+<main
+  id="main-content"
+  data-backurl={Astro.url.pathname}
+  class:list={["journal-layout pb-12", { split: side }]}
+>
+  <PageIntro {side} {...intro} />
+  <div class="app-layout rise rise-1">
     <slot />
   </div>
 </main>
@@ -41,3 +28,22 @@ const backUrl = Astro.url.pathname;
     }
   }
 </script>
+
+<style>
+  @media (width >= 940px) {
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 29fr) minmax(0, 71fr);
+      gap: clamp(3rem, 6vw, 6rem);
+      width: min(100% - 2 * var(--folio-gutter), 72rem);
+      margin-inline: auto;
+      align-items: start;
+      padding-top: clamp(2rem, 5vh, 4rem);
+    }
+    .split .app-layout {
+      padding: 0;
+      min-width: 0;
+      min-height: min(65vh, 38rem);
+    }
+  }
+</style>

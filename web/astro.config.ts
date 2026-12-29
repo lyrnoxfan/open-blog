@@ -1,4 +1,4 @@
-import { defineConfig, envField, fontProviders } from "astro/config";
+import { defineConfig, envField } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import { unified } from "@astrojs/markdown-remark";
 import remarkToc from "remark-toc";
@@ -23,8 +23,8 @@ const GUEST_BUILD = process.env.GUEST_BUILD === "1";
 export default defineConfig({
   site: SITE.website,
   ...(GUEST_BUILD
-    ? { outDir: "./dist-guest", cacheDir: "./node_modules/.astro-guest" }
-    : {}),
+    ? { outDir: "./dist-guest", cacheDir: "./.astro/cache-guest" }
+    : { cacheDir: "./.astro/cache" }),
   // 与 Cloudflare Pages 的目录式 URL 一致：分页链接等也生成 /posts/2/ 形式
   trailingSlash: "always",
   // 文章图片 AVIF/WebP 响应式变体（见 src/utils/imageVariants.mjs）
@@ -73,15 +73,4 @@ export default defineConfig({
       }),
     },
   },
-  fonts: [
-    {
-      name: "Google Sans Code",
-      cssVariable: "--font-google-sans-code",
-      provider: fontProviders.google(),
-      fallbacks: ["monospace"],
-      // 可变字体：一个区间即可；只用于代码，不需要斜体
-      weights: ["300 700"],
-      styles: ["normal"],
-    },
-  ],
 });

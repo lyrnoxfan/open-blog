@@ -1,0 +1,309 @@
+---
+import type { CollectionEntry } from "astro:content";
+import IconChevronLeft from "@/assets/icons/IconChevronLeft.svg";
+import IconChevronRight from "@/assets/icons/IconChevronRight.svg";
+import IconBook from "@/assets/icons/IconBook.svg";
+import IconShuffle from "@/assets/icons/IconShuffle.svg";
+import { toZoned } from "@/utils/date";
+import { getPath } from "@/utils/getPath";
+import { sceneThumbnail } from "@/utils/landscapes";
+import { readingTime } from "@/utils/readingTime";
+import { seasonOf } from "@/utils/seasons";
+import { displayTag } from "@/utils/displayTag";
+import { slugifyStr } from "@/utils/slugify";
+
+type Post = CollectionEntry<"blog">;
+type Props = { posts: Post[]; post: Post };
+const { posts, post } = Astro.props;
+
+// 只从当前分站的可读文章中选。相邻两篇有独立入口，不重复推荐。
+const index = posts.findIndex(p => p.id === post.id);
+const newer = posts[index - 1];
+const older = index >= 0 ? posts[index + 1] : undefined;
+const ownTags = new Set(post.data.tags.map(slugifyStr).filter(Boolean));
+const related = posts
+  .filter(p => p !== newer && p !== older && p.id !== post.id)
+  .map(p => {
+    const common = new Map<string, string>();
+    for (const name of p.data.tags) {
+      const slug = slugifyStr(name);
+      if (ownTags.has(slug)) common.set(slug, displayTag(name));
+    }
+    return { p, score: common.size, tag: common.values().next().value };
+  })
+  .filter(item => item.score)
+  .sort((a, b) => b.score - a.score)
+  .slice(0, 3);
+
+// 同季的推荐依次展示全景、枝叶和湖面，不改变按共同标签排出的顺序。
+const views = new Map<string, number>();
+const cards = await Promise.all(
+  related.map(async ({ p, tag }) => {
+    const date = toZoned(p.data.pubDatetime, p.data.timezone);
+    const season = seasonOf(date.month());
+    const index = views.get(season) ?? 0;
+    views.set(season, index + 1);
+    const detail = [undefined, "branch", "lake"][index];
+    const { day, night } = await sceneThumbnail(season);
+    return { p, date, tag, day, night, detail };
+  })
+);
+---
+
+{(newer || older) && (
+  <section
+    class="more-letters"
+    aria-labelledby="related-title"
+    data-pagefind-ignore
+  >
+    <header>
+      <h2 id="related-title">
+        <IconBook class="size-5" aria-hidden="true" />
+        {cards.length ? "相关篇章" : "接着读"}
+      </h2>
+      <a href="/random/">
+        <IconShuffle class="size-4" aria-hidden="true" />
+        随手再读一封
+      </a>
+    </header>
+    {cards.length > 0 && (
+      <ul class="related-list">
+        {cards.map(({ p, tag, date, day, night, detail }) => (
+          <li>
+            <a href={getPath(p.id, p.filePath)}>
+              <div
+                class="art"
+                data-detail={detail}
+                style={{ "--day": day, "--night": night }}
+                aria-hidden="true"
+              ></div>
+              <div class="details">
+                <span class="tag">#{tag}</span>
+                <span class="title">{p.data.title}</span>
+                <span class="meta">
+                  <time datetime={date.toISOString()}>
+                    {date.format("YYYY.MM.DD")}
+                  </time>
+                  <span>约 {readingTime(p.body ?? "")} 分钟</span>
+                </span>
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+    <nav class="pager" aria-label="前后篇">
+      <a href={newer ? getPath(newer.id, newer.filePath) : "/posts/"}>
+        <IconChevronLeft class="size-5" aria-hidden="true" />
+        <span>
+          <small>{newer ? "前篇" : "文集"}</small>
+          <span class="title">{newer?.data.title ?? "浏览全部文章"}</span>
+        </span>
+      </a>
+      <a href={older ? getPath(older.id, older.filePath) : "/posts/"}>
+        <span>
+          <small>{older ? "后篇" : "文集"}</small>
+          <span class="title">{older?.data.title ?? "浏览全部文章"}</span>
+        </span>
+        <IconChevronRight class="size-5" aria-hidden="true" />
+      </a>
+    </nav>
+  </section>
+)}
+<style>
+  .more-letters {
+    margin-top: 2.2rem;
+    container-type: inline-size;
+  }
+  header,
+  h2,
+  header a,
+  .pager a,
+  .meta {
+    display: flex;
+    align-items: center;
+  }
+  header {
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+    flex-wrap: wrap;
+  }
+  h2 {
+    font: 600 1.35rem/1.6 var(--ff-serif);
+    letter-spacing: 0.06em;
+    gap: 0.65rem;
+  }
+  h2 :global(svg),
+  header a,
+  .pager :global(svg) {
+    color: var(--wisteria);
+  }
+  header a {
+    gap: 0.42rem;
+    font-size: 0.875rem;
+    min-height: 2.75rem;
+  }
+  header a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3rem;
+  }
+  .related-list {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 1rem;
+  }
+  .related-list a {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.32rem;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    transition:
+      transform var(--dur) var(--ease-out),
+      box-shadow var(--dur),
+      border-color var(--dur);
+  }
+  .art {
+    height: 6.7rem;
+    border-radius: 0.6rem;
+    background: var(--wisteria-mist) var(--day) right center/cover no-repeat;
+    flex: none;
+  }
+  :global([data-theme="dark"]) .art {
+    background-image: var(--night);
+  }
+  .art[data-detail="branch"] {
+    background-size: auto 178%;
+    background-position: right top;
+  }
+  .art[data-detail="lake"] {
+    background-size: auto 180%;
+    background-position: 70% 96%;
+  }
+  .details {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    flex: 1;
+    min-width: 0;
+    padding: 0.7rem 0.68rem 0.56rem;
+    gap: 0.4rem;
+  }
+  .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font: 600 1.05rem/1.55 var(--ff-serif);
+    transition: color var(--dur);
+  }
+  .tag {
+    font-size: 0.78rem;
+    color: var(--wisteria);
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .meta {
+    margin-top: auto;
+    gap: 0.2rem 0.55rem;
+    padding-top: 0.38rem;
+    flex-wrap: wrap;
+    font: 0.75rem/1.5 var(--ff-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
+  }
+  .meta span::before {
+    content: "·";
+    margin-right: 0.55rem;
+  }
+  a:is(:hover, :focus-visible) .title {
+    color: var(--wisteria);
+  }
+  .related-list a:is(:hover, :focus-visible) {
+    transform: translateY(-3px);
+    border-color: var(--w3);
+    box-shadow: var(--shadow-md);
+  }
+  .pager {
+    margin-top: 1.15rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 0.9rem;
+    border-block: 1px solid var(--rule);
+  }
+  .pager a {
+    gap: 0.7rem;
+    min-height: 2.75rem;
+    padding-right: 0.65rem;
+  }
+  .pager a:last-child {
+    justify-content: flex-end;
+    text-align: end;
+    padding: 0 0 0 0.65rem;
+    border-left: 1px dashed var(--rule-strong);
+  }
+  .pager small {
+    display: block;
+    color: var(--ink-soft);
+    letter-spacing: 0.12em;
+    margin-bottom: 0.2rem;
+    font-size: 0.75rem;
+  }
+  .pager .title {
+    font-size: 0.98rem;
+  }
+  .pager :global(svg) {
+    flex: none;
+  }
+  .related-list li:only-child a {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .related-list li:only-child .art {
+    width: 35%;
+    height: auto;
+  }
+  @container (width < 37rem) {
+    .related-list {
+      grid-auto-flow: row;
+      gap: 0.7rem;
+    }
+    .related-list li a {
+      flex-direction: row;
+      align-items: stretch;
+    }
+    .related-list li .art,
+    .related-list li:only-child .art {
+      height: auto;
+      width: 30%;
+    }
+    .art:not([data-detail]) {
+      background-position: 80% center;
+    }
+    .details {
+      padding: 0.4rem 0.65rem;
+      gap: 0.16rem;
+    }
+    .title {
+      font-size: 1rem;
+    }
+    .meta {
+      padding-top: 0.2rem;
+    }
+    .pager a {
+      gap: 0.18rem;
+    }
+    .pager .title {
+      font-size: 0.9rem;
+    }
+  }
+</style>

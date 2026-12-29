@@ -40,7 +40,6 @@ function setPreference(): void {
 
 function reflectPreference(): void {
   document.firstElementChild?.setAttribute("data-theme", themeValue);
-
   document
     .querySelector("#theme-btn")
     ?.setAttribute(
@@ -78,7 +77,7 @@ if (window.theme) {
 // Ensure theme is reflected (in case body wasn't ready when inline script ran)
 reflectPreference();
 
-function onThemeButtonClick(): void {
+export function toggleTheme(): void {
   themeValue = themeValue === LIGHT ? DARK : LIGHT;
   window.theme?.setTheme(themeValue);
   setPreference();
@@ -92,8 +91,8 @@ function setThemeFeature(): void {
   const themeButton = document.querySelector("#theme-btn");
   if (!themeButton) return;
 
-  themeButton.removeEventListener("click", onThemeButtonClick);
-  themeButton.addEventListener("click", onThemeButtonClick);
+  themeButton.removeEventListener("click", toggleTheme);
+  themeButton.addEventListener("click", toggleTheme);
 }
 
 // Set up theme features after page load

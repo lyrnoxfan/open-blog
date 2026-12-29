@@ -2,54 +2,106 @@
 import { getCollection } from "astro:content";
 import Main from "@/layouts/Main.astro";
 import Layout from "@/layouts/Layout.astro";
+import LetterCalendar from "@/components/LetterCalendar.astro";
+import SeasonAlbum from "@/components/SeasonAlbum.astro";
 import Header from "@/components/Header.astro";
 import getSortedPosts from "@/utils/getSortedPosts";
 import { getPath } from "@/utils/getPath";
+import { seasonOf } from "@/utils/seasons";
 import { toZoned } from "@/utils/date";
 import { SITE } from "@/config";
 
-const posts = getSortedPosts(
-  await getCollection("blog", ({ data }) => !data.draft)
-);
+const posts = getSortedPosts(await getCollection("blog"));
 
-const groups = new Map<string, typeof posts>();
-for (const post of posts) {
-  const year = toZoned(post.data.pubDatetime, post.data.timezone).format(
-    "YYYY"
-  );
+const timeline = posts.map(post => {
+  const date = toZoned(post.data.pubDatetime, post.data.timezone);
+  return { post, date, month: date.format("YYYY-MM") };
+});
+const groups = new Map<string, typeof timeline>();
+const months = new Map<string, typeof timeline>();
+for (const entry of timeline) {
+  const year = entry.date.format("YYYY");
   if (!groups.has(year)) groups.set(year, []);
-  groups.get(year)!.push(post);
+  groups.get(year)!.push(entry);
+  if (!months.has(entry.month)) months.set(entry.month, []);
+  months.get(entry.month)!.push(entry);
 }
 ---
 
 <Layout title={`书目 | ${SITE.title}`}>
   <Header />
   <Main
-    eyebrow="书目"
+    side={false}
+    eyebrow="Archives"
     pageTitle="书目"
     pageDesc={`凡 ${posts.length} 篇，以年系之。`}
   >
-    {[...groups].map(([year, list]) => (
-      <section class="archive-year" aria-labelledby={`y-${year}`}>
-        <h2 id={`y-${year}`} class="archive-year-title">
-          {year}
-          <span class="n">{list.length} 篇</span>
-        </h2>
-        <ol class="archive-list">
-          {list.map(post => {
-            const d = toZoned(post.data.pubDatetime, post.data.timezone);
-            return (
-              <li>
-                <a href={getPath(post.id, post.filePath)}>
-                  <time datetime={d.toISOString()}>{d.format("MM-DD")}</time>
-                  <span class="t">{post.data.title}</span>
-                </a>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-    ))}
+    {posts.length > 0 && <SeasonAlbum {posts} archive />}
+    <p id="archive-status" class="sr-only" role="status"></p>
+    <div class="archive-index">
+      <div class="archive-tools">
+        {groups.size > 1 && (
+          <nav class="years" aria-label="按年份跳转">
+            {[...groups.keys()].map(year => (
+              <a href={`#y-${year}`}>{year}</a>
+            ))}
+          </nav>
+        )}
+        {posts.length > 0 && <LetterCalendar {posts} />}
+      </div>
+      <div class="timeline">
+        {[...groups].map(([year, list]) => (
+          <section class="archive-year" aria-labelledby={`y-${year}`}>
+            <h2 id={`y-${year}`} class="archive-year-title">
+              {year}
+              <span class="n">{list.length} 篇</span>
+            </h2>
+            <nav class="year-strip" aria-label={year + " 年各月发文"}>
+              {Array.from({ length: 12 }, (_, index) => {
+                const number = String(index + 1).padStart(2, "0");
+                const month = year + "-" + number;
+                const count = months.get(month)?.length ?? 0;
+                const label = year + " 年 " + number + " 月，" + count + " 篇";
+                return count ? (
+                  <a
+                    href={"#m-" + month}
+                    title={label}
+                    aria-label={label}
+                    data-month-season={seasonOf(index)}
+                    style={{
+                      "--level":
+                        Math.min(100, 26 + Math.sqrt(count) * 16) + "%",
+                    }}
+                  >
+                    {number}
+                  </a>
+                ) : (
+                  <span aria-hidden="true">{number}</span>
+                );
+              })}
+            </nav>
+            <ol class="archive-list">
+              {list.map(({ post, date: d, month }) => {
+                const first = months.get(month)?.[0].post === post;
+                return (
+                  <li
+                    data-season={seasonOf(d.month())}
+                    id={first ? "m-" + month : undefined}
+                  >
+                    <a href={getPath(post.id, post.filePath)}>
+                      <time datetime={d.toISOString()}>
+                        {d.format("MM-DD")}
+                      </time>
+                      <span class="t">{post.data.title}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
+      </div>
+    </div>
     <p class="mt-10">
       <a href="/posts/" class="text-link">
         ← 回文集
@@ -57,3 +109,216 @@ for (const post of posts) {
     </p>
   </Main>
 </Layout>
+
+<script>
+  const album = document.querySelector(".album");
+  const main = document.querySelector<HTMLElement>("#main-content");
+  if (album && main) {
+    const links = Array.from(
+      album.querySelectorAll<HTMLAnchorElement>("a[data-filter]")
+    );
+    const years = Array.from(
+      main.querySelectorAll<HTMLElement>(".archive-year")
+    );
+    const status = document.getElementById("archive-status");
+
+    const filterArchive = (season: string) => {
+      for (const link of links) {
+        if (link.dataset.filter === season)
+          link.setAttribute("aria-current", "true");
+        else link.removeAttribute("aria-current");
+      }
+      for (const month of main.querySelectorAll<HTMLAnchorElement>(
+        "[data-month-season]"
+      )) {
+        // 筛选后保留十二个月的位置，只有本季的月份可以跳转。
+        month.inert = !!season && month.dataset.monthSeason !== season;
+      }
+      const calendar = main.querySelector<HTMLElement>("#calendar");
+      if (calendar) calendar.hidden = !!season;
+      let total = 0;
+      for (const year of years) {
+        let count = 0;
+        for (const row of year.querySelectorAll<HTMLElement>(
+          "li[data-season]"
+        )) {
+          row.hidden = !!season && row.dataset.season !== season;
+          if (!row.hidden) count++;
+        }
+        total += count;
+        year.hidden = !count;
+        year.querySelector(".n")!.textContent = count + " 篇";
+        const yearId = year.getAttribute("aria-labelledby");
+        const jump = document.querySelector<HTMLAnchorElement>(
+          `.years a[href="#${yearId}"]`
+        );
+        if (jump) jump.hidden = !count;
+      }
+      if (status) status.textContent = "共 " + total + " 篇";
+      const back = location.pathname + (season ? "?season=" + season : "");
+      main.dataset.backurl = back;
+      try {
+        sessionStorage.setItem("backUrl", back);
+      } catch {
+        // 禁用存储时仍可筛选。
+      }
+    };
+
+    const requested = new URLSearchParams(location.search).get("season");
+    filterArchive(
+      links.find(link => link.dataset.filter === requested)?.dataset.filter ??
+        ""
+    );
+    for (const link of links) {
+      link.addEventListener("click", event => {
+        if (
+          event.button ||
+          event.metaKey ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.shiftKey
+        )
+          return;
+        event.preventDefault();
+        history.replaceState(history.state, "", link.href);
+        filterArchive(link.dataset.filter!);
+      });
+    }
+  }
+</script>
+
+<style>
+  .years a[hidden] {
+    display: none;
+  }
+  .archive-year[hidden] + .archive-year {
+    margin-top: 0;
+  }
+
+  .years {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .years a {
+    padding: 0.55rem 1.25rem;
+    font: 600 1rem/1.5 var(--ff-serif);
+    color: var(--wisteria);
+    border-radius: var(--radius-sm);
+    background: var(--wisteria-mist);
+  }
+  .years a:hover {
+    background: var(--wisteria-soft);
+  }
+
+  .archive-index {
+    display: grid;
+    gap: 2rem;
+    align-items: start;
+  }
+  .archive-tools {
+    min-width: 0;
+  }
+  .archive-tools :global(.almanac) {
+    margin-inline: auto;
+  }
+  .timeline {
+    min-width: 0;
+  }
+  .archive-year-title {
+    font: 400 2.3rem/1.1 var(--ff-editorial);
+    letter-spacing: 0.015em;
+    color: var(--ink);
+  }
+  .year-strip {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 3px;
+    margin-top: 1rem;
+  }
+  .year-strip :is(a, span) {
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    flex-direction: column;
+    gap: 0.4rem;
+    height: 3rem;
+    color: var(--ink-faint);
+    font: 0.72rem/1 var(--ff-editorial);
+  }
+  .year-strip :is(a, span)::before {
+    content: "";
+    width: 100%;
+    height: var(--level, 3px);
+    max-height: 1.6rem;
+    background: var(--rule);
+    border-radius: 2px;
+  }
+  .year-strip a:not([inert]) {
+    color: var(--ink);
+  }
+  .year-strip a:not([inert])::before {
+    background: color-mix(in srgb, var(--wisteria) var(--level), var(--paper));
+  }
+  .year-strip a[inert]::before {
+    height: 3px;
+  }
+  .year-strip a:hover::before {
+    background: var(--wisteria);
+  }
+  .archive-list li:target a {
+    color: var(--wisteria);
+    font-weight: 700;
+  }
+  .archive-list li::before {
+    background: var(--wisteria);
+  }
+  .archive-list a {
+    border-bottom: 1px solid var(--rule);
+    padding-block: 0.86rem;
+  }
+  .archive-list li::before {
+    top: 1.45rem;
+  }
+  .archive-list .t {
+    font-size: 1.06rem;
+  }
+  .archive-tools:has(#calendar[hidden]):not(
+      :has(.years a:not([hidden]) ~ a:not([hidden]))
+    ) {
+    display: none;
+  }
+  .years {
+    gap: 0.35rem;
+  }
+  .years a {
+    flex: 1;
+    text-align: center;
+    padding: 0.45rem 0.65rem;
+    font-family: var(--ff-editorial);
+  }
+  .years:not(:has(a:not([hidden]) ~ a:not([hidden]))) {
+    display: none;
+  }
+  @media (width>=840px) {
+    .archive-index:has(#calendar:not([hidden])) {
+      grid-template-columns: minmax(0, 1fr) minmax(19rem, 36%);
+      gap: clamp(2rem, 5vw, 4rem);
+    }
+    .archive-tools:has(#calendar:not([hidden])) {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .archive-tools:has(#calendar:not([hidden])) + .timeline {
+      grid-column: 1;
+      grid-row: 1;
+    }
+  }
+  @media (width>=840px) and (height>=720px) {
+    .archive-tools:has(#calendar:not([hidden])) {
+      position: sticky;
+      top: 1.5rem;
+    }
+  }
+</style>

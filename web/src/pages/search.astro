@@ -1,17 +1,93 @@
 ---
 import "@pagefind/default-ui/css/ui.css";
+import { getCollection } from "astro:content";
+import getSortedPosts from "@/utils/getSortedPosts";
+import { toZoned, transitionName } from "@/utils/date";
+import { getPath } from "@/utils/getPath";
+import { seasonOf } from "@/utils/seasons";
+import StampLandscape from "@/components/StampLandscape.astro";
+import TopicLinks from "@/components/TopicLinks.astro";
+import IconShuffle from "@/assets/icons/IconShuffle.svg";
+import IconArrowRight from "@/assets/icons/IconArrowRight.svg";
+import getUniqueTags from "@/utils/getUniqueTags";
 import Main from "@/layouts/Main.astro";
 import Layout from "@/layouts/Layout.astro";
 import Header from "@/components/Header.astro";
 import { SITE } from "@/config";
 
-const backUrl = SITE.showBackButton ? `${Astro.url.pathname}` : "/";
+const posts = getSortedPosts(await getCollection("blog"));
+const hasArticles = posts.length > 0;
+const topTags = getUniqueTags(posts).slice(0, 8);
+const backUrl = SITE.showBackButton ? Astro.url.pathname : "/";
 ---
 
 <Layout title={`寻章 | ${SITE.title}`}>
   <Header />
-  <Main eyebrow="寻章" pageTitle="寻章" pageDesc="一字一句，皆可寻得。">
-    <div id="pagefind-search" data-backurl={backUrl}></div>
+  <Main
+    eyebrow="Search"
+    pageTitle="寻章"
+    pageDesc={hasArticles ? "从标题到正文，寻一字一句。" : "暂无可搜索的文章。"}
+  >
+    {hasArticles ? (
+      <>
+        <div id="pagefind-search" data-backurl={backUrl} />
+        <section
+          id="recent-searches"
+          class="mt-6"
+          hidden
+          data-mode={process.env.GUEST_BUILD === "1" ? "guest" : "journal"}
+          aria-labelledby="recent-label"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="recent-label">最近搜索</h2>
+            <button type="button" class="min-h-11 text-sm text-wisteria">
+              清空记录
+            </button>
+          </div>
+          <ul class="mt-2 flex flex-wrap gap-2"></ul>
+        </section>
+        <div id="discovery">
+          <TopicLinks title="常见类目" topics={topTags} />
+          <section aria-labelledby="new-letters">
+            <header>
+              <h2 id="new-letters">近期文章</h2>
+              <a href="/random/">
+                <IconShuffle class="size-4" aria-hidden="true" />
+                随手抽一封
+              </a>
+            </header>
+            <ul>
+              {posts.slice(0, 3).map(({ id, data, filePath }) => {
+                const date = toZoned(data.pubDatetime, data.timezone);
+                return (
+                  <li>
+                    <a class="recent-link" href={getPath(id, filePath)}>
+                      <div class="stamp-paper" aria-hidden="true">
+                        <StampLandscape season={seasonOf(date.month())} />
+                      </div>
+                      <span style={{ viewTransitionName: transitionName(id) }}>
+                        {data.title}
+                      </span>
+                      <time datetime={date.toISOString()}>
+                        {date.format("YYYY.MM.DD")}
+                      </time>
+                      <IconArrowRight
+                        class="recent-arrow size-4"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </div>
+      </>
+    ) : (
+      <a href="/about/" class="text-link">
+        关于我 →
+      </a>
+    )}
   </Main>
 </Layout>
 
@@ -23,6 +99,19 @@ const backUrl = SITE.showBackButton ? `${Astro.url.pathname}` : "/";
     if (!pageFindSearch) return;
 
     const params = new URLSearchParams(window.location.search);
+    const backUrl = pageFindSearch.dataset.backurl || location.pathname;
+
+    function rememberSearch(term: string) {
+      if (term.trim()) params.set("q", term);
+      else params.delete("q");
+      const query = params.size ? `?${params}` : "";
+      history.replaceState(history.state, "", location.pathname + query);
+      try {
+        sessionStorage.setItem("backUrl", backUrl + query);
+      } catch {
+        // 搜索不依赖浏览器存储。
+      }
+    }
 
     const onIdle = window.requestIdleCallback || (cb => setTimeout(cb, 1));
 
@@ -46,7 +135,7 @@ const backUrl = SITE.showBackButton ? `${Astro.url.pathname}` : "/";
         showImages: false,
         showSubResults: true,
         translations: {
-          placeholder: "输入字句…",
+          placeholder: "搜索标题或正文…",
           clear_search: "清除",
           load_more: "再看些",
           search_label: "寻章",
@@ -55,23 +144,74 @@ const backUrl = SITE.showBackButton ? `${Astro.url.pathname}` : "/";
           one_result: "寻得 1 篇与「[SEARCH_TERM]」相关",
           searching: "正在寻找「[SEARCH_TERM]」…",
         },
-        processTerm: function (term: string) {
-          params.set("q", term); // Update the `q` parameter in the URL
-          history.replaceState(history.state, "", "?" + params.toString()); // Push the new URL without reloading
-
-          const backUrl = pageFindSearch?.dataset?.backurl;
-          try {
-            sessionStorage.setItem(
-              "backUrl",
-              backUrl + "?" + params.toString()
-            );
-          } catch {
-            // Remembering navigation is optional; search must still run.
-          }
-
+        processTerm(term: string) {
+          rememberSearch(term);
           return term;
         },
       });
+
+      // 仅在点开搜索结果时记住关键词，留在当前标签页，不保存输入过程。
+      const recent = document.querySelector<HTMLElement>("#recent-searches");
+      if (recent) {
+        const key = "blog-search-" + recent.dataset.mode;
+        const list = recent.querySelector("ul")!;
+        const load = (): string[] => {
+          try {
+            const values = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+            return Array.isArray(values)
+              ? values
+                  .filter(t => typeof t === "string" && t.length <= 72)
+                  .slice(0, 5)
+              : [];
+          } catch {
+            return [];
+          }
+        };
+        const draw = () => {
+          list.replaceChildren();
+          const terms = load();
+          recent.hidden = !terms.length;
+          for (const term of terms) {
+            const item = document.createElement("li");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "past-term";
+            button.textContent = term;
+            button.addEventListener("click", () => {
+              search.triggerSearch(term);
+              pageFindSearch.querySelector("input")?.focus();
+            });
+            item.append(button);
+            list.append(item);
+          }
+        };
+        pageFindSearch.addEventListener("click", e => {
+          if (
+            !(e.target instanceof Element) ||
+            !e.target.closest(".pagefind-ui__result a")
+          )
+            return;
+          const term = params.get("q")?.trim();
+          if (!term || term.length > 72) return;
+          try {
+            sessionStorage.setItem(
+              key,
+              JSON.stringify(
+                [term, ...load().filter(t => t !== term)].slice(0, 5)
+              )
+            );
+          } catch {}
+          draw();
+        });
+        recent.querySelector("button")?.addEventListener("click", () => {
+          try {
+            sessionStorage.removeItem(key);
+          } catch {}
+          draw();
+          pageFindSearch.querySelector("input")?.focus();
+        });
+        draw();
+      }
 
       // If search param exists (eg: search?q=astro), trigger search
       const query = params.get("q");
@@ -80,18 +220,17 @@ const backUrl = SITE.showBackButton ? `${Astro.url.pathname}` : "/";
       }
 
       // Reset search param if search input is cleared
-      const searchInput = document.querySelector(".pagefind-ui__search-input");
+      const searchInput = pageFindSearch.querySelector<HTMLInputElement>(
+        ".pagefind-ui__search-input"
+      );
       // Pagefind 只给输入框 title，没有可见/可访问标签（axe: label-title-only）
       searchInput?.setAttribute("aria-label", "搜索文章");
-      const clearButton = document.querySelector(".pagefind-ui__search-clear");
-      searchInput?.addEventListener("input", resetSearchParam);
-      clearButton?.addEventListener("click", resetSearchParam);
-
-      function resetSearchParam(e: Event) {
-        if ((e.target as HTMLInputElement)?.value.trim() === "") {
-          history.replaceState(history.state, "", window.location.pathname);
-        }
-      }
+      searchInput?.addEventListener("input", () => {
+        if (!searchInput.value.trim()) rememberSearch("");
+      });
+      pageFindSearch
+        .querySelector(".pagefind-ui__search-clear")
+        ?.addEventListener("click", () => rememberSearch(""));
     });
   }
 
@@ -105,3 +244,104 @@ const backUrl = SITE.showBackButton ? `${Astro.url.pathname}` : "/";
   });
   initSearch();
 </script>
+
+<style>
+  /* 有命中时让出整列。无命中或清空输入时仍可从类目与近作继续浏览。 */
+  #pagefind-search:has(:global(.pagefind-ui__result)) ~ #discovery {
+    display: none;
+  }
+  #pagefind-search {
+    min-height: 3.6rem;
+  }
+  #recent-searches li {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #recent-searches :global(.past-term) {
+    font-size: 0.93rem;
+    max-width: 100%;
+    padding: 0.35rem 0.8rem;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--rule-strong);
+    border-radius: 1.5rem;
+  }
+  #recent-searches :global(.past-term:hover) {
+    color: var(--wisteria);
+    border-color: currentColor;
+  }
+  h2 {
+    font: 600 1.25rem var(--ff-serif);
+    letter-spacing: 0.06em;
+  }
+  #discovery section {
+    margin-top: 2.3rem;
+  }
+  header,
+  header a {
+    display: flex;
+    align-items: center;
+    gap: 0.48rem;
+    min-height: 2.75rem;
+  }
+  header {
+    justify-content: space-between;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--ink);
+  }
+  header a {
+    font-size: 0.88rem;
+    color: var(--wisteria);
+  }
+  header a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3rem;
+  }
+  .recent-link {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto 1fr auto auto;
+    gap: 1.15rem;
+    padding-block: 0.95rem;
+    border-bottom: 1px solid var(--rule);
+    transition: color var(--dur);
+  }
+  .stamp-paper {
+    font-size: 0.36rem;
+  }
+  .recent-link span {
+    font: 600 1.12rem/1.6 var(--ff-serif);
+    overflow-wrap: anywhere;
+  }
+  .recent-link:is(:hover, :focus-visible) {
+    color: var(--wisteria);
+  }
+  time {
+    font: 0.9375rem var(--ff-editorial);
+    color: var(--ink-soft);
+    letter-spacing: 0.04em;
+  }
+  @media (width<520px) {
+    #discovery section {
+      margin-top: 1.6rem;
+    }
+    h2 {
+      font-size: 1.15rem;
+    }
+    .recent-link {
+      grid-template-columns: auto 1fr auto;
+      gap: 0.75rem;
+    }
+    .recent-link span {
+      font-size: 1rem;
+    }
+    time {
+      font-size: 0.82rem;
+    }
+    .recent-link :global(.recent-arrow) {
+      display: none;
+    }
+    .stamp-paper {
+      font-size: 0.27rem;
+    }
+  }
+</style>

@@ -7,9 +7,7 @@ const conflict = () =>
     status: 409,
   });
 
-// Only the final, non-forced ref update publishes anything. All reads use one
-// immutable commit, so content, visibility and rename have no public middle state.
-export async function writeArticle(context, body) {
+async function readHead(context) {
   const targetBranch = await resolveBranch(context);
   const ref = await github(
     context,
@@ -28,6 +26,31 @@ export async function writeArticle(context, body) {
       .filter(item => item.type === "blob")
       .map(item => [item.path, item.sha])
   );
+  return { targetBranch, head, commit, blobs };
+}
+
+async function commitEntries(context, targetBranch, head, baseTree, entries, message) {
+  const nextTree = await github(context, "/git/trees", {
+    method: "POST",
+    body: JSON.stringify({ base_tree: baseTree, tree: entries }),
+  });
+  const nextCommit = await github(context, "/git/commits", {
+    method: "POST",
+    body: JSON.stringify({ message, tree: nextTree.sha, parents: [head] }),
+  });
+  // Never force or retry against a newer head: that would discard the user's
+  // concurrency baseline. A concurrent commit is surfaced as 409.
+  await github(context, `/git/refs/heads/${encodeURIComponent(targetBranch)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ sha: nextCommit.sha, force: false }),
+  });
+  return nextCommit;
+}
+
+// Only the final, non-forced ref update publishes anything. All reads use one
+// immutable commit, so content, visibility and rename have no public middle state.
+export async function writeArticle(context, body) {
+  const { targetBranch, head, commit, blobs } = await readHead(context);
   const path = articlePath(body.slug);
   const source = body.from == null ? null : articlePath(body.from);
   if (body.sha ? blobs.get(path) !== body.sha : blobs.has(path))
@@ -71,24 +94,14 @@ export async function writeArticle(context, body) {
   entries.push({ path, mode: "100644", type: "blob", sha: blob.sha });
   if (source)
     entries.push({ path: source, mode: "100644", type: "blob", sha: null });
-  const nextTree = await github(context, "/git/trees", {
-    method: "POST",
-    body: JSON.stringify({ base_tree: commit.tree.sha, tree: entries }),
-  });
-  const nextCommit = await github(context, "/git/commits", {
-    method: "POST",
-    body: JSON.stringify({
-      message: `${source ? "Rename" : body.sha ? "Update" : "Create"} post: ${body.slug}`,
-      tree: nextTree.sha,
-      parents: [head],
-    }),
-  });
-  // Never force or retry against a newer head: that would discard the user's
-  // concurrency baseline. A concurrent commit is surfaced as 409.
-  await github(context, `/git/refs/heads/${encodeURIComponent(targetBranch)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ sha: nextCommit.sha, force: false }),
-  });
+  const nextCommit = await commitEntries(
+    context,
+    targetBranch,
+    head,
+    commit.tree.sha,
+    entries,
+    `${source ? "Rename" : body.sha ? "Update" : "Create"} post: ${body.slug}`
+  );
   return {
     ok: true,
     sha: blob.sha,
@@ -100,24 +113,7 @@ export async function writeArticle(context, body) {
 // 删除文章与清理访客隐藏名单放在同一个 commit 里：
 // 否则 slug 残留在 guest-hidden.json，以后新建同名文章会被悄悄对访客隐藏。
 export async function deleteArticle(context, body) {
-  const targetBranch = await resolveBranch(context);
-  const ref = await github(
-    context,
-    `/git/ref/heads/${encodeURIComponent(targetBranch)}`
-  );
-  const head = ref.object.sha;
-  const commit = await github(context, `/git/commits/${head}`);
-  const tree = await github(
-    context,
-    `/git/trees/${commit.tree.sha}?recursive=1`
-  );
-  if (tree.truncated || !Array.isArray(tree.tree))
-    throw new Error("仓库树不完整，未提交");
-  const blobs = new Map(
-    tree.tree
-      .filter(item => item.type === "blob")
-      .map(item => [item.path, item.sha])
-  );
+  const { targetBranch, head, commit, blobs } = await readHead(context);
   const path = articlePath(body.slug);
   if (!blobs.has(path) || blobs.get(path) !== body.sha) throw conflict();
   const slug = path.slice("src/data/blog/".length, -3);
@@ -137,22 +133,14 @@ export async function deleteArticle(context, body) {
       });
     }
   }
-  const nextTree = await github(context, "/git/trees", {
-    method: "POST",
-    body: JSON.stringify({ base_tree: commit.tree.sha, tree: entries }),
-  });
-  const nextCommit = await github(context, "/git/commits", {
-    method: "POST",
-    body: JSON.stringify({
-      message: `Delete post: ${body.slug}`,
-      tree: nextTree.sha,
-      parents: [head],
-    }),
-  });
-  await github(context, `/git/refs/heads/${encodeURIComponent(targetBranch)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ sha: nextCommit.sha, force: false }),
-  });
+  const nextCommit = await commitEntries(
+    context,
+    targetBranch,
+    head,
+    commit.tree.sha,
+    entries,
+    `Delete post: ${body.slug}`
+  );
   return {
     ok: true,
     commit: nextCommit.html_url,

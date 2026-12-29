@@ -5,6 +5,7 @@ import Layout from "@/layouts/Layout.astro";
 import Main from "@/layouts/Main.astro";
 import Header from "@/components/Header.astro";
 import PostList from "@/components/PostList.astro";
+import TopicLinks from "@/components/TopicLinks.astro";
 import Pagination from "@/components/Pagination.astro";
 import getUniqueTags from "@/utils/getUniqueTags";
 import getSortedPosts from "@/utils/getSortedPosts";
@@ -21,30 +22,34 @@ export const getStaticPaths = (async ({ paginate }) => {
         (post.data.tags ?? []).map(t => slugifyStr(t)).includes(tag)
       )
     );
+    // 先列出共同出现的类目，篇数仍显示该类目全部可读文章的数量。
+    const common = new Map(getUniqueTags(tagPosts).map(t => [t.tag, t.count]));
+    const otherTags = tags
+      .filter(item => item.tag !== tag)
+      .sort((a, b) => (common.get(b.tag) ?? 0) - (common.get(a.tag) ?? 0))
+      .slice(0, 8);
     return paginate(tagPosts, {
       params: { tag },
-      props: { tagName },
+      props: { tagName, otherTags },
       pageSize: SITE.postPerPage,
     });
   });
 }) satisfies GetStaticPaths;
 
-const { page, tagName } = Astro.props;
+const { page, tagName, otherTags } = Astro.props;
+const pageSuffix = page.currentPage > 1 ? ` · 第 ${page.currentPage} 页` : "";
 ---
 
-<Layout title={`#${tagName} | ${SITE.title}`}>
+<Layout title={`#${tagName}${pageSuffix} | ${SITE.title}`}>
   <Header />
   <Main
-    eyebrow="类目"
+    eyebrow="Topics"
     pageTitle={`# ${tagName}`}
-    pageDesc={`凡 ${page.total} 篇。`}
+    pageDesc={`共 ${page.total} 篇`}
+    shortcut={{ href: "/tags/", label: "返回类目" }}
   >
     <PostList posts={page.data} />
     <Pagination {page} />
-    <p class="mt-6 text-center">
-      <a href="/tags/" class="text-link">
-        ← 全部类目
-      </a>
-    </p>
+    <TopicLinks title="同卷他类" topics={otherTags} />
   </Main>
 </Layout>

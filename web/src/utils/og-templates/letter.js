@@ -1,16 +1,16 @@
 import satori from "satori";
 import { SITE } from "@/config";
-import loadGoogleFonts from "../loadGoogleFont";
+import { socialFonts } from "../../../scripts/gen-hero-subset.mjs";
 
 // 与 tokens.css 浅色令牌一致（satori 不支持 CSS 变量，这里写死）
 const C = {
-  paper: "#faf6ef",
-  surface: "#fffdf9",
-  ink: "#1e293b",
-  soft: "#475569",
-  rule: "#dfe5eb",
-  wisteria: "#67498f",
-  seal: "#b02a3c",
+  paper: "#faf9fc",
+  surface: "#ffffff",
+  ink: "#282538",
+  soft: "#59576b",
+  rule: "#e6e3ed",
+  wisteria: "#6949a0",
+  seal: "#b53746",
   tape: "rgba(196,176,222,0.6)",
 };
 
@@ -37,6 +37,7 @@ export default async function letterOg({
     SITE.author,
   ].join("");
 
+  const fonts = await socialFonts(text);
   return satori(
     el(
       "div",
@@ -47,7 +48,7 @@ export default async function letterOg({
         alignItems: "center",
         justifyContent: "center",
         background: C.paper,
-        fontFamily: "Noto Serif SC",
+        fontFamily: [...new Set(fonts.map(font => font.name))].join(", "),
       },
       [
         el(
@@ -165,7 +166,7 @@ export default async function letterOg({
       width: 1200,
       height: 630,
       embedFont: true,
-      fonts: await loadGoogleFonts(text),
+      fonts,
     }
   );
 }

@@ -22,16 +22,22 @@ const title =
 <Layout title={`${title} | ${SITE.title}`}>
   <Header />
   <Main
-    eyebrow="卷帙"
+    eyebrow="Journal"
     pageTitle="文集"
-    pageDesc={`凡 ${page.total} 篇。`}
+    pageDesc={`共 ${page.total} 篇`}
+    shortcut={
+      page.total ? { href: "/archives/", label: "按年查看书目" } : undefined
+    }
   >
     <PostList posts={page.data} />
     <Pagination {page} />
-    <p class="mt-6 text-center">
-      <a href="/archives/" class="text-link">
-        按年检阅书目 →
-      </a>
-    </p>
+    {page.total === 0 && (
+      <p class="text-ink-soft">
+        暂无可读的文章。
+        <a href="/about/" class="text-link">
+          关于我 →
+        </a>
+      </p>
+    )}
   </Main>
 </Layout>

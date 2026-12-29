@@ -8,12 +8,10 @@ import { getCollection } from "astro:content";
 import Layout from "@/layouts/Layout.astro";
 import Header from "@/components/Header.astro";
 import { SITE } from "@/config";
-import getSortedPosts from "@/utils/getSortedPosts";
+import postFilter from "@/utils/postFilter";
 import { getPath } from "@/utils/getPath";
 
-const posts = getSortedPosts(
-  await getCollection("blog", ({ data }) => !data.draft)
-);
+const posts = await getCollection("blog", postFilter);
 const slugs = posts.map(p => getPath(p.id, p.filePath));
 ---
 
@@ -23,31 +21,44 @@ const slugs = posts.map(p => getPath(p.id, p.filePath));
     id="main-content"
     class="app-layout flex flex-1 items-center justify-center pb-12"
   >
-    <div class="rand-card rise w-full max-w-sm px-6 pt-12 pb-9 text-center">
-      <span class="rand-mark" aria-hidden="true">≐</span>
+    <div class="rand-card w-full max-w-sm px-6 pt-12 pb-9 text-center">
+      <div
+        class:list={["letter", { opening: slugs.length > 0 }]}
+        aria-hidden="true"
+      >
+        <span class="note">笺</span>
+      </div>
       <p class="font-hand text-2xl text-seal">随手抽一封 ·</p>
-      <h1 class="mt-3 text-2xl font-semibold text-ink">正在抽取…</h1>
-      <p class="mt-4 font-serif text-lg text-ink-soft">
-        从一摞信里，任意取一封。
-      </p>
-      <p class="mt-1 text-sm text-ink-faint" id="rand-fallback" hidden>
-        若久不跳转，<a href="/posts/" class="text-link">回文集翻翻</a>。
-      </p>
+      <h1 class="mt-3 text-2xl font-semibold text-ink">
+        {slugs.length ? "正在抽取…" : "暂无可抽取的信"}
+      </h1>
+      {slugs.length ? (
+        <p class="mt-4 text-ink-soft">
+          若久不跳转，
+          <a href="/posts/" class="text-link">
+            回文集翻翻
+          </a>
+          。
+        </p>
+      ) : (
+        <a href="/about/" class="text-link mt-4">
+          关于我 →
+        </a>
+      )}
     </div>
   </main>
 </Layout>
 
 <script is:inline define:vars={{ slugs }}>
-  (function () {
-    if (!Array.isArray(slugs) || slugs.length === 0) {
-      const f = document.getElementById("rand-fallback");
-      if (f) f.hidden = false;
-      return;
-    }
+  if (slugs.length) {
     const pick = slugs[Math.floor(Math.random() * slugs.length)];
     // replace：不留本页历史，浏览器后退直接跳过 random
-    location.replace(pick);
-  })();
+    const still =
+      document.documentElement.hasAttribute("data-still") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still) location.replace(pick);
+    else setTimeout(() => location.replace(pick), 660);
+  }
 </script>
 
 <style>
@@ -57,29 +68,66 @@ const slugs = posts.map(p => getPath(p.id, p.filePath));
     background: var(--surface);
     box-shadow: var(--shadow-md);
   }
-  .rand-mark {
-    display: inline-block;
-    margin-bottom: 0.5rem;
-    color: var(--wisteria);
-    font-family: var(--ff-serif);
-    font-size: 2.5rem;
-    line-height: 1;
-    animation: rand-pulse 2.4s var(--ease-soft) infinite;
+  .letter {
+    position: relative;
+    isolation: isolate;
+    width: 6rem;
+    height: 3.8rem;
+    margin: 1rem auto 1.5rem;
+    background: var(--wisteria);
+    border-radius: 0.3rem;
+    box-shadow: var(--shadow-sm);
   }
-  @keyframes rand-pulse {
-    0%,
+  .letter::before,
+  .letter::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: 1;
+  }
+  .letter::before {
+    background: var(--wisteria-soft);
+    clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%);
+  }
+  .letter::after {
+    z-index: 2;
+    transform-origin: top;
+    background: linear-gradient(var(--wisteria-mist), var(--w3));
+    clip-path: polygon(0 0, 100% 0, 50% 61%);
+  }
+  .note {
+    display: block;
+    position: absolute;
+    inset: 0.45rem;
+    border-radius: 0.2rem;
+    background: var(--paper);
+    color: var(--seal);
+    font: 1.2rem/2.2rem var(--ff-serif);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-still])) .opening::after {
+      animation: unfold 0.32s ease-out both;
+    }
+    :global(html:not([data-still])) .opening .note {
+      animation: lift 0.34s 0.24s ease-out both;
+    }
+  }
+  @keyframes unfold {
+    55% {
+      z-index: 2;
+    }
+    56%,
     100% {
-      opacity: 0.55;
-      transform: scale(1);
+      z-index: -1;
     }
-    50% {
-      opacity: 1;
-      transform: scale(1.08);
+    to {
+      transform: rotateX(180deg);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .rand-mark {
-      animation: none;
+  @keyframes lift {
+    to {
+      transform: translateY(-2.25rem) rotate(-4deg);
     }
   }
 </style>

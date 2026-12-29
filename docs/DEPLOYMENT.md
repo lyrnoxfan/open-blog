@@ -30,10 +30,10 @@
 然后：
 
 - 把 `twikoo/wrangler.toml` 的 `R2_PUBLIC_URL` 改成你的 R2 公开域名
-- 把 Worker 的地址写进 `web/src/components/TwikooComments.astro` 的 `ENV_ID`
+- 在 Pages 的构建环境变量 `PUBLIC_TWIKOO_URL` 中填写 Worker 地址
 - 重新部署 web
 
-如需启用同源代理，设置 `TWIKOO_PROXY_SECRET` / `TWIKOO_UPSTREAM`，并把 `ENV_ID` 改为 `${location.origin}/api/twikoo`。
+如需启用同源代理，设置 `TWIKOO_PROXY_SECRET` / `TWIKOO_UPSTREAM`，并将 `PUBLIC_TWIKOO_URL` 设为 `/api/twikoo` 后重新构建。
 
 ## 3. Android App（android/）
 

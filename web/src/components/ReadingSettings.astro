@@ -1,11 +1,32 @@
 ---
 /**
- * 文章阅读设置：字号三档 + 正文衬黑切换，localStorage 持久化。
- * 设置写到 <html data-reading-size / data-reading-font>，由 prose.css 的规则生效。
+ * 文章阅读设置：字号、字体、行距、行宽和日间纸色。
+ * Layout 在首帧从本地存储恢复已校验的偏好。
  */
 ---
 
 <div id="reading-settings" class="reading-settings">
+  <button
+    type="button"
+    id="rs-focus"
+    class="rs-toggle"
+    aria-pressed="false"
+    title="专注阅读"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      width="17"
+      height="17"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linecap="round"
+    >
+      <path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 10h8m-8 4h6" />
+    </svg>
+    <span>专注</span>
+  </button>
   <button
     type="button"
     id="rs-toggle"
@@ -13,12 +34,25 @@
     aria-expanded="false"
     aria-controls="rs-panel"
   >
-    Aa<span class="sr-only"> 阅读设置</span>
+    <span aria-hidden="true">Aa</span>
+    <span class="rs-label">阅读设置</span>
   </button>
-  <div id="rs-panel" class="rs-panel" hidden>
-    <p class="rs-title">阅读设置</p>
+  <section id="rs-panel" class="rs-panel" aria-labelledby="rs-heading" hidden>
+    <div class="rs-head">
+      <h2 id="rs-heading">阅读设置</h2>
+      <button type="button" id="rs-reset">
+        恢复默认
+      </button>
+    </div>
+    <div class="rs-preview app-prose" aria-hidden="true">
+      藤花半架，闲笔数行。
+      <br />
+      记技术，也记所思。
+    </div>
     <div class="rs-row">
-      <span class="rs-label" id="rs-size-label">字号</span>
+      <span class="rs-label" id="rs-size-label">
+        字号
+      </span>
       <div class="rs-group" role="group" aria-labelledby="rs-size-label">
         <button type="button" class="rs-opt" data-reading-size="small">
           小
@@ -32,7 +66,9 @@
       </div>
     </div>
     <div class="rs-row">
-      <span class="rs-label" id="rs-font-label">字体</span>
+      <span class="rs-label" id="rs-font-label">
+        字体
+      </span>
       <div class="rs-group" role="group" aria-labelledby="rs-font-label">
         <button type="button" class="rs-opt" data-reading-font="sans">
           黑体
@@ -42,79 +78,138 @@
         </button>
       </div>
     </div>
-  </div>
+    <div class="rs-row">
+      <span class="rs-label" id="rs-spacing-label">
+        行距
+      </span>
+      <div class="rs-group" role="group" aria-labelledby="rs-spacing-label">
+        <button type="button" class="rs-opt" data-reading-spacing="compact">
+          紧凑
+        </button>
+        <button type="button" class="rs-opt" data-reading-spacing="normal">
+          标准
+        </button>
+        <button type="button" class="rs-opt" data-reading-spacing="loose">
+          宽松
+        </button>
+      </div>
+    </div>
+    <div class="rs-row rs-width">
+      <span class="rs-label" id="rs-width-label">
+        行宽
+      </span>
+      <div class="rs-group" role="group" aria-labelledby="rs-width-label">
+        <button type="button" class="rs-opt" data-reading-width="narrow">
+          窄
+        </button>
+        <button type="button" class="rs-opt" data-reading-width="normal">
+          标准
+        </button>
+        <button type="button" class="rs-opt" data-reading-width="wide">
+          宽
+        </button>
+      </div>
+    </div>
+    <div class="rs-row">
+      <span class="rs-label" id="rs-paper-label">
+        纸色
+      </span>
+      <div class="rs-group" role="group" aria-labelledby="rs-paper-label">
+        <button type="button" class="rs-opt" data-reading-paper="normal">
+          浅藤
+        </button>
+        <button type="button" class="rs-opt" data-reading-paper="white">
+          纯白
+        </button>
+        <button type="button" class="rs-opt" data-reading-paper="warm">
+          暖纸
+        </button>
+        <button
+          type="button"
+          class="rs-opt"
+          id="rs-night"
+          title="切换全站夜间模式"
+        >
+          夜间
+        </button>
+      </div>
+    </div>
+    <p class="rs-tip">日间纸色仅用于文章，昼夜模式全站同步。</p>
+  </section>
 </div>
 
 <script>
-  const RS_KEY = "blog-reading";
-  const rsDefaults = { size: "normal", font: "sans" };
+  import { toggleTheme } from "@/scripts/theme";
 
-  function readReadingPrefs() {
-    try {
-      const value = JSON.parse(localStorage.getItem(RS_KEY) || "null");
-      if (value && typeof value === "object")
-        return {
-          size: ["small", "normal", "large"].includes(value.size)
-            ? value.size
-            : rsDefaults.size,
-          font: ["sans", "serif"].includes(value.font)
-            ? value.font
-            : rsDefaults.font,
-        };
-    } catch {
-      /* 存储不可用时按默认设置 */
-    }
-    return { ...rsDefaults };
+  const root = document.documentElement;
+  const defaults = {
+    size: "normal",
+    font: "sans",
+    spacing: "normal",
+    width: "normal",
+    paper: "normal",
+  };
+  const prefs = {
+    size: root.dataset.readingSize ?? defaults.size,
+    font: root.dataset.readingFont ?? defaults.font,
+    spacing: root.dataset.readingSpacing ?? defaults.spacing,
+    width: root.dataset.readingWidth ?? defaults.width,
+    paper: root.dataset.readingPaper ?? defaults.paper,
+  };
+  const keys = ["size", "font", "spacing", "width", "paper"] as const;
+  const options = keys.flatMap(key => {
+    const attr = `data-reading-${key}`;
+    return Array.from(
+      document.querySelectorAll<HTMLButtonElement>(`#rs-panel button[${attr}]`),
+      button => ({ key, button, value: button.getAttribute(attr)! })
+    );
+  });
+
+  const night = document.getElementById("rs-night");
+  const theme = document.getElementById("theme-btn");
+  if (night) {
+    night.hidden = !theme;
+    night.addEventListener("click", toggleTheme);
   }
+  new MutationObserver(applyReadingPrefs).observe(root, {
+    attributeFilter: ["data-theme"],
+  });
 
-  const readingPrefs = readReadingPrefs();
   function applyReadingPrefs() {
-    const root = document.documentElement;
-    root.dataset.readingSize = readingPrefs.size;
-    root.dataset.readingFont = readingPrefs.font;
-    document.querySelectorAll<HTMLButtonElement>("[data-reading-size]").forEach(
-      b =>
-        b.setAttribute(
-          "aria-pressed",
-          String(b.dataset.readingSize === readingPrefs.size)
-        )
-    );
-    document.querySelectorAll<HTMLButtonElement>("[data-reading-font]").forEach(
-      b =>
-        b.setAttribute(
-          "aria-pressed",
-          String(b.dataset.readingFont === readingPrefs.font)
-        )
-    );
+    for (const key of keys)
+      root.setAttribute(`data-reading-${key}`, prefs[key]);
+    const dark = root.dataset.theme === "dark";
+    night?.setAttribute("aria-pressed", String(dark));
+    for (const { key, button, value } of options) {
+      button.setAttribute(
+        "aria-pressed",
+        String(prefs[key] === value && !(dark && key === "paper"))
+      );
+    }
   }
+
   function saveReadingPrefs() {
+    applyReadingPrefs();
     try {
-      localStorage.setItem(RS_KEY, JSON.stringify(readingPrefs));
+      localStorage.setItem("blog-reading", JSON.stringify(prefs));
     } catch {
-      /* 存储不可用时只在本次会话生效 */
+      /* 存储不可用时仍可调节当前页 */
     }
   }
 
   applyReadingPrefs();
-
-  document
-    .querySelectorAll<HTMLButtonElement>("[data-reading-size]")
-    .forEach(button =>
-      button.addEventListener("click", () => {
-        readingPrefs.size = button.dataset.readingSize || "normal";
-        applyReadingPrefs();
-        saveReadingPrefs();
-      })
-    );
-  document
-    .querySelectorAll<HTMLButtonElement>("[data-reading-font]")
-    .forEach(button =>
-      button.addEventListener("click", () => {
-        readingPrefs.font = button.dataset.readingFont || "sans";
-        applyReadingPrefs();
-        saveReadingPrefs();
-      })
-    );
+  for (const { key, button, value } of options) {
+    button.addEventListener("click", () => {
+      if (key === "paper" && root.dataset.theme === "dark") toggleTheme();
+      if (prefs[key] === value) return;
+      prefs[key] = value;
+      saveReadingPrefs();
+    });
+  }
+  document.getElementById("rs-reset")?.addEventListener("click", () => {
+    Object.assign(prefs, defaults);
+    saveReadingPrefs();
+  });
 
   const rsToggle = document.getElementById("rs-toggle");
   const rsPanel = document.getElementById("rs-panel");
@@ -125,18 +220,49 @@
       rsToggle.setAttribute("aria-expanded", "false");
       if (focusToggle) rsToggle.focus();
     };
+    const focus = document.getElementById("rs-focus");
+    const exit = document.getElementById("exit-reading");
+    const setFocus = (active: boolean) => {
+      closeRs();
+      root.toggleAttribute("data-reading-focus", active);
+      focus?.setAttribute("aria-pressed", String(active));
+      if (focus) {
+        focus.title = active ? "退出专注阅读" : "专注阅读";
+        focus.querySelector("span")!.textContent = active ? "退出" : "专注";
+      }
+    };
+    focus?.addEventListener("click", () =>
+      setFocus(!root.hasAttribute("data-reading-focus"))
+    );
+    exit?.addEventListener("click", () => {
+      setFocus(false);
+      document.getElementById("share-post")?.focus({ preventScroll: true });
+    });
     rsToggle.addEventListener("click", e => {
       e.stopPropagation();
       const open = rsPanel.hidden;
       rsPanel.hidden = !open;
       rsToggle.setAttribute("aria-expanded", String(open));
-      if (open) rsPanel.querySelector<HTMLButtonElement>(".rs-opt")?.focus();
+      if (open)
+        rsPanel
+          .querySelector<HTMLButtonElement>(".rs-opt[aria-pressed=true]")
+          ?.focus();
     });
     document.addEventListener("click", e => {
       if (e.target instanceof Node && !rsRoot.contains(e.target)) closeRs();
     });
+    rsRoot.addEventListener("focusout", e => {
+      if (e.relatedTarget instanceof Node && !rsRoot.contains(e.relatedTarget))
+        closeRs();
+    });
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape" && !rsPanel.hidden) closeRs(true);
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (!rsPanel.hidden) closeRs(true);
+      else if (
+        root.hasAttribute("data-reading-focus") &&
+        !document.querySelector("dialog[open]")
+      )
+        setFocus(false);
     });
   }
 </script>
@@ -145,10 +271,14 @@
   .reading-settings {
     position: relative;
     display: inline-flex;
+    gap: 0.45rem;
     margin-inline-start: auto;
   }
   .rs-toggle {
-    min-height: 2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
     border: 1px solid var(--rule);
     border-radius: 999px;
     background: var(--surface);
@@ -161,6 +291,10 @@
       border-color var(--dur) ease,
       color var(--dur) ease;
   }
+  .rs-toggle[aria-pressed="true"] {
+    background: var(--wisteria-mist);
+    color: var(--wisteria);
+  }
   .rs-toggle:hover,
   .rs-toggle[aria-expanded="true"] {
     border-color: var(--wisteria);
@@ -171,48 +305,134 @@
     top: calc(100% + 0.45rem);
     right: 0;
     z-index: 30;
-    width: 15rem;
+    width: min(20rem, calc(100vw - 2 * var(--gutter)));
+    max-height: calc(
+      100dvh - 9.5rem - var(--dock-h) - 2rem - var(--safe-bottom)
+    );
+    min-height: 9rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--rule);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--surface);
-    padding: 0.8rem 0.9rem;
+    padding: 0.75rem 1rem 1.1rem;
     box-shadow: var(--shadow-lg);
   }
-  .rs-title {
-    color: var(--ink-soft);
-    font-size: 0.75rem;
-    letter-spacing: 0.16em;
-  }
+  .rs-head,
   .rs-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    margin-top: 0.55rem;
+    gap: 0.8rem;
+  }
+  .rs-head h2 {
+    font-weight: 600;
+    font-size: 1.06rem;
+  }
+  #rs-reset {
+    font-size: 0.8125rem;
+    color: var(--wisteria);
+    min-height: 2.5rem;
+  }
+  #rs-reset:hover {
+    text-decoration: underline;
+  }
+  .rs-preview {
+    display: grid;
+    place-content: center;
+    height: 6.25rem;
+    border-radius: var(--radius-sm);
+    background: var(--wisteria-mist);
+    text-align: center;
+    text-wrap: nowrap;
+    margin-block: 0.3rem 1rem;
+  }
+  .rs-row + .rs-row {
+    margin-top: 0.6rem;
   }
   .rs-label {
+    font-family: var(--ff-sans);
     color: var(--ink-soft);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
   .rs-group {
-    display: inline-flex;
-    gap: 0.2rem;
+    flex: 1;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border-radius: 0.75rem;
+    background: var(--paper);
+    padding: 0.18rem;
+    border: 1px solid var(--rule);
   }
   .rs-opt {
-    min-height: 1.9rem;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding-inline: 0.55rem;
+    min-height: 2.4rem;
+    border-radius: 0.55rem;
     color: var(--ink-soft);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
   .rs-opt:hover {
     color: var(--wisteria);
   }
   .rs-opt[aria-pressed="true"] {
-    border-color: var(--wisteria);
     background: var(--wisteria-soft);
-    color: var(--wisteria);
+    color: var(--wisteria-deep);
     font-weight: 600;
+  }
+  .rs-opt[data-reading-font="serif"] {
+    font-family: var(--ff-serif);
+  }
+  .rs-group[aria-labelledby="rs-paper-label"] .rs-opt::before {
+    display: block;
+    content: "";
+    width: 1.6rem;
+    height: 1rem;
+    margin: 0.3rem auto 0.18rem;
+    border-radius: 0.26rem;
+    background: var(--sample, #f4efff);
+    border: 1px solid #74628c69;
+  }
+  .rs-opt[data-reading-paper="white"] {
+    --sample: white;
+  }
+  .rs-opt[data-reading-paper="warm"] {
+    --sample: #fce9c8;
+  }
+  #rs-night {
+    --sample: #232032;
+  }
+  .rs-group[aria-labelledby="rs-paper-label"] .rs-opt {
+    padding-bottom: 0.28rem;
+  }
+  .rs-tip {
+    font-size: 0.75rem;
+    color: var(--ink-soft);
+    margin: 0.7rem 0 0;
+  }
+  :global(html[data-reading-paper]) .rs-preview {
+    background: var(--paper);
+    border: 1px solid var(--rule);
+  }
+  @media (width < 640px) {
+    .rs-width {
+      display: none;
+    }
+  }
+  @media (width < 375px) {
+    .rs-toggle {
+      gap: 0.28rem;
+      padding-inline: 0.55rem;
+    }
+    .rs-row {
+      gap: 0.5rem;
+    }
+    .rs-panel {
+      padding-inline: 0.75rem;
+    }
+  }
+  @media (height < 680px) {
+    .rs-preview {
+      display: none;
+    }
   }
 </style>

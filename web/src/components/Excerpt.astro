@@ -1,0 +1,505 @@
+---
+import type { Dayjs } from "dayjs";
+import { SITE } from "@/config";
+import { seasons, seasonOf } from "@/utils/seasons";
+import StampLandscape from "./StampLandscape.astro";
+import spring from "@/assets/wisteria.webp";
+import summer from "@/assets/summer-day.webp";
+import autumn from "@/assets/autumn-day.webp";
+import winter from "@/assets/winter-day.webp";
+
+type Props = { date: Dayjs };
+const { date } = Astro.props;
+const images = { spring, summer, autumn, winter };
+---
+
+<button id="pick-excerpt" hidden type="button" aria-haspopup="dialog">
+  <svg
+    width="17"
+    height="17"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+  >
+    <path d="M3 12Q3 5 11 4v3q-4 1-4 5h4v8H3Zm11 0q0-7 8-8v3q-4 1-4 5h4v8h-8Z" />
+  </svg>
+  摘录成笺
+</button>
+<dialog
+  id="excerpt"
+  aria-labelledby="excerpt-title"
+  data-date={date.format("YYYY . MM . DD")}
+  data-seal={SITE.seal}
+  data-author={SITE.author}
+>
+  <div class="desk">
+    <header>
+      <h2 id="excerpt-title">摘录成笺</h2>
+      <button type="button" id="excerpt-close" aria-label="关闭摘录">
+        <svg
+          viewBox="0 0 24 24"
+          width="19"
+          height="19"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <path d="M5 5l14 14M5 19 19 5" />
+        </svg>
+      </button>
+    </header>
+    <div class="proof">
+      <canvas width="1080" height="1350" aria-hidden="true"></canvas>
+    </div>
+    <div class="controls">
+      <div class="row">
+        <label for="excerpt-text">笺上文字</label>
+        <span id="excerpt-count"></span>
+      </div>
+      <textarea
+        rows="4"
+        id="excerpt-text"
+        maxlength="600"
+        aria-describedby="excerpt-hint"
+      ></textarea>
+      <p id="excerpt-hint">选中正文，也可直接摘录。</p>
+      <fieldset>
+        <legend>笺纸风景</legend>
+        <div class="options">
+          {seasons.map(({ id, name }) => (
+            <button
+              type="button"
+              data-art={id}
+              data-url={images[id].src}
+              aria-pressed={seasonOf(date.month()) === id}
+            >
+              <span aria-hidden="true">
+                <StampLandscape season={id} />
+              </span>
+              {name}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <p class="status" role="status"></p>
+      <button type="button" id="save-excerpt" disabled>
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+        </svg>
+        下载图片
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import { glyphs, paintCard } from "@/scripts/letterCard";
+  import type { Season } from "@/utils/seasons";
+
+  const article = document.getElementById("article")!;
+  const open = document.getElementById("open-excerpt")!;
+  const pick = document.getElementById("pick-excerpt")!;
+  const dialog = document.querySelector<HTMLDialogElement>("#excerpt")!;
+  const canvas = dialog.querySelector("canvas")!;
+  const editor = dialog.querySelector("textarea")!;
+  const save = dialog.querySelector<HTMLButtonElement>("#save-excerpt")!;
+  const status = dialog.querySelector<HTMLElement>(".status")!;
+  const options = dialog.querySelectorAll<HTMLButtonElement>("[data-art]");
+  const limit = 96;
+  const title = document
+    .querySelector<HTMLElement>(".post-h1")!
+    .textContent.trim();
+  let selected = dialog.querySelector<HTMLButtonElement>(
+    '[data-art][aria-pressed="true"]'
+  )!;
+  let picture: HTMLImageElement | undefined;
+  let selection = "";
+  let fromSelection = false;
+  const clean = (s: string) => s.replace(/\s+/gu, " ").trim();
+  const clip = (s: string) =>
+    glyphs(clean(s.slice(0, 1200)))
+      .slice(0, limit)
+      .join("");
+
+  function render() {
+    const text = clean(editor.value);
+    const length = glyphs(text).length;
+    document.getElementById("excerpt-count")!.textContent =
+      length + " / " + limit;
+    save.disabled = !picture || !length || length > limit;
+    editor.setAttribute("aria-invalid", String(!length || length > limit));
+    if (!picture) return;
+    status.textContent = !length
+      ? "请输入摘录文字"
+      : length > limit
+        ? "请将文字缩短到 96 字以内"
+        : "图片仅在本机生成";
+    paintCard(canvas, {
+      image: picture,
+      text: clip(text),
+      title,
+      date: dialog.dataset.date!,
+      author: dialog.dataset.author!,
+      seal: dialog.dataset.seal!,
+      season: selected.dataset.art as Season,
+    });
+  }
+
+  // 不预取四季大图。快速切换、关闭时丢弃仍在解码的旧画幅。
+  let generation = 0;
+  async function choose(option: HTMLButtonElement) {
+    const request = ++generation;
+    selected = option;
+    for (const button of options)
+      button.setAttribute("aria-pressed", String(button === option));
+    picture = undefined;
+    status.textContent = "正在铺笺…";
+    render();
+    const img = new Image();
+    img.src = option.dataset.url!;
+    try {
+      await Promise.all([img.decode(), document.fonts.ready]);
+      if (request !== generation) return;
+      picture = img;
+      render();
+    } catch {
+      if (request === generation)
+        status.textContent = "画幅载入失败，请重新选择风景";
+    }
+  }
+
+  function show(content: string, picked = false) {
+    fromSelection = picked;
+    const text = clip(content);
+    editor.value = text;
+    document.getElementById("excerpt-hint")!.textContent =
+      text.length < clean(content).length
+        ? "原文较长，已取开头 96 字。"
+        : "选中正文，也可直接摘录。";
+    pick.hidden = true;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    void choose(selected);
+  }
+  open.hidden = false;
+  open.addEventListener("click", () =>
+    show(
+      selection ||
+        document.querySelector(".post-lede")?.textContent ||
+        article.querySelector("p")?.textContent ||
+        title
+    )
+  );
+  pick.addEventListener("pointerdown", e => e.preventDefault());
+  pick.addEventListener("click", () => show(selection, true));
+  document.addEventListener("selectionchange", () => {
+    pick.hidden = true;
+    selection = "";
+    const active = window.getSelection();
+    if (
+      !active?.rangeCount ||
+      active.isCollapsed ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const range = active.getRangeAt(0);
+    if (
+      !article.contains(range.commonAncestorContainer) ||
+      active.focusNode?.parentElement?.closest("pre,button") ||
+      active.anchorNode?.parentElement?.closest("pre,button")
+    )
+      return;
+    selection = active.toString().trim();
+    if (!selection) return;
+    const rect = range.getBoundingClientRect();
+    pick.classList.toggle("above", rect.bottom > window.innerHeight - 170);
+    pick.hidden = false;
+  });
+
+  editor.addEventListener("input", () => {
+    document.getElementById("excerpt-hint")!.textContent =
+      "修改只用于这张笺，不影响原文。";
+    render();
+  });
+  for (const option of options)
+    option.addEventListener("click", () => choose(option));
+  dialog
+    .querySelector("#excerpt-close")!
+    .addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", e => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    generation++;
+    picture = undefined;
+    editor.value = "";
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    if (fromSelection) {
+      window.getSelection()?.removeAllRanges();
+      article.focus({ preventScroll: true });
+    }
+    selection = "";
+  });
+  save.addEventListener("click", () => {
+    canvas.toBlob(blob => {
+      if (!blob) {
+        status.textContent = "生成失败，请再试一次";
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download =
+        "藤笺-" + dialog.dataset.date!.replaceAll(" ", "") + ".png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    }, "image/png");
+  });
+</script>
+
+<style>
+  #pick-excerpt:not([hidden]),
+  #save-excerpt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 2.85rem;
+    padding-inline: 1.25rem;
+    border-radius: 999px;
+    background: var(--wisteria);
+    color: var(--surface);
+    font-weight: 500;
+  }
+  #pick-excerpt {
+    position: fixed;
+    bottom: calc(var(--dock-h) + var(--safe-bottom) + 1.65rem);
+    z-index: 60;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.875rem;
+    box-shadow: var(--shadow-lg);
+  }
+  #pick-excerpt.above {
+    bottom: auto;
+    top: calc(env(safe-area-inset-top) + 3rem);
+  }
+  :global(html:has(#excerpt[open])) {
+    overflow: hidden;
+  }
+  dialog {
+    width: min(50rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+  dialog::backdrop {
+    background: #16112680;
+    backdrop-filter: blur(6px);
+  }
+  .desk {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "proof head" "proof controls";
+  }
+  header,
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  header {
+    grid-area: head;
+    padding: 1.3rem 1.3rem 1rem 1.65rem;
+  }
+  h2 {
+    font: 600 1.45rem var(--ff-serif);
+    letter-spacing: 0.09em;
+  }
+  #excerpt-close {
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 50%;
+    color: var(--ink-soft);
+  }
+  #excerpt-close:focus-visible {
+    outline-offset: -3px;
+  }
+  #excerpt-close:hover {
+    background: var(--wisteria-mist);
+  }
+  .proof {
+    grid-area: proof;
+    display: grid;
+    place-items: center;
+    padding: 2rem;
+    background:
+      radial-gradient(circle at 30% 10%, var(--wisteria-soft), transparent 90%),
+      var(--paper-deep);
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4/5;
+    box-shadow: 0 7px 24px #1c0b3626;
+    background: #fffcf7;
+  }
+  .controls {
+    grid-area: controls;
+    padding: 0 1.65rem 1.65rem;
+    font-size: 0.9rem;
+    min-width: 0;
+  }
+  .row,
+  legend {
+    font-weight: 600;
+  }
+  #excerpt-count,
+  #excerpt-hint,
+  .status {
+    font-size: 0.79rem;
+    color: var(--ink-soft);
+    font-weight: 400;
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    resize: vertical;
+    margin: 0.45rem 0;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-sm);
+    font: 1rem/1.65 var(--ff-serif);
+    background: var(--paper);
+    padding: 0.62rem 0.8rem;
+  }
+  textarea[aria-invalid="true"] {
+    border-color: var(--seal);
+  }
+  fieldset {
+    margin-block-start: 1.15rem;
+  }
+  .options {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+    margin-block-start: 0.5rem;
+  }
+  .options button {
+    display: grid;
+    justify-items: center;
+    gap: 0.4rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    padding: 0.6rem 0;
+    font-size: 0.8125rem;
+  }
+  .options span {
+    display: block;
+    width: 2rem;
+    aspect-ratio: 100/122;
+  }
+  .options button:hover,
+  .options button[aria-pressed="true"] {
+    border-color: var(--wisteria);
+    color: var(--wisteria-deep);
+    background: var(--wisteria-mist);
+  }
+  .status {
+    margin-block: 1.15rem 0.4rem;
+    text-align: center;
+  }
+  #save-excerpt {
+    width: 100%;
+    font-size: 0.95rem;
+  }
+  #save-excerpt:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+  #save-excerpt:enabled:hover {
+    background: var(--wisteria-deep);
+  }
+  @media (width < 700px) {
+    dialog {
+      width: min(26rem, calc(100vw - 1rem));
+      max-width: none;
+      max-height: calc(100dvh - 1rem);
+    }
+    .desk {
+      display: block;
+    }
+    header {
+      padding: 0.35rem 0.6rem 0.35rem 1rem;
+      position: sticky;
+      top: 0;
+      background: var(--surface);
+      z-index: 1;
+    }
+    h2 {
+      font-size: 1.25rem;
+    }
+    .proof {
+      padding: 0.9rem;
+    }
+    canvas {
+      width: auto;
+      height: clamp(10rem, 34dvh, 18rem);
+      max-width: 100%;
+    }
+    .controls {
+      padding: 1rem;
+    }
+    textarea {
+      height: 5.2rem;
+      margin-block: 0.25rem;
+    }
+    .options button {
+      padding-block: 0.4rem;
+    }
+    .options span {
+      width: 1.4rem;
+    }
+    .status,
+    fieldset {
+      margin-block-start: 0.6rem;
+    }
+  }
+  @media (width < 700px) and (height < 730px) {
+    .controls {
+      padding: 0.6rem 0.9rem 0.9rem;
+    }
+    .proof {
+      padding: 0.6rem;
+    }
+    canvas {
+      height: clamp(9rem, calc(100dvh - 29rem), 14rem);
+    }
+    fieldset,
+    .status {
+      margin-top: 0.35rem;
+    }
+    .options {
+      margin-block-start: 0.25rem;
+    }
+    .options button {
+      gap: 0.2rem;
+    }
+  }
+</style>

@@ -87,7 +87,7 @@ test("versioned / hashed assets are cacheable, HTML and unversioned assets are n
     ["/_img/uploads/1791091892136-4596.jpg.0123abcd.960.avif", 200, "image/avif", "private, no-cache"],
     ["/uploads/1791091892136-4596.jpg", 200, "image/jpeg", "private, no-cache"],
     ["/videos/clip.mp4", 206, "video/mp4", "private, no-cache"],
-    ["/vibe-coding-cover.jpg", 200, "image/jpeg", "private, no-cache"],
+    ["/fixture-cover.jpg", 200, "image/jpeg", "private, no-cache"],
     ["/posts/hidden/index.png", 200, "image/png", "private, no-cache"],
     ["/posts/x/", 200, "text/html; charset=utf-8", "private, no-store"],
     ["/uploads/1791091892136-4596.jpg", 404, "text/html", "private, no-store"],

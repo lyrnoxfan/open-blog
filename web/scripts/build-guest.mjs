@@ -29,9 +29,16 @@ function walk(dir) {
 }
 // 访客分站全部文本输出（HTML/CSS/JS/XML/JSON/webmanifest）：判断哪些公共媒体被访客页面引用
 const TEXT = /\.(?:html?|css|js|mjs|xml|json|webmanifest|txt)$/i;
+let hasArticles = false;
 const referenced = walk(OUT)
   .filter(f => TEXT.test(f))
-  .map(f => readFileSync(f, "utf8"))
+  .map(f => {
+    const text = readFileSync(f, "utf8");
+    if (/\.html?$/i.test(f) && /<main\b[^>]*\sdata-pagefind-body\b/i.test(text)) {
+      hasArticles = true;
+    }
+    return text;
+  })
   .join("\n");
 const isReferenced = rel => {
   const url = "/" + rel.split(/[\\/]/).join("/");
@@ -52,7 +59,9 @@ for (const file of walk("public")) {
 }
 process.stdout.write(`guest media: kept ${kept} referenced, removed ${removed} unreferenced\n`);
 
-run(`pagefind --site ${OUT}`);
+// 没有正文标记时 Pagefind 会退回全站索引，把 404、寻章等页面当作文章。
+if (hasArticles) run(`pagefind --site ${OUT}`);
+else process.stdout.write("guest search: no articles, skipping Pagefind\n");
 
 rmSync(TARGET, { recursive: true, force: true });
 renameSync(OUT, TARGET);

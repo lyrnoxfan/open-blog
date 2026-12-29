@@ -32,11 +32,10 @@ Open Blog（藤笺）是一个把「写作 → 发布 → 阅读 → 评论」�
 
 **阅读体验**
 
-- 「藤笺」视觉：暖米色信纸、由 SVG 现场生成的紫藤横幅（地址加 `?seed=数字` 可复现同一架）、朱色印章、手写日期与农历
-- 深色模式为暖褐色旧信纸，返回或预渲染页面时主题保持同步
-- 目次、阅读进度、字数与阅读时间、相关篇章与前后篇、随机一篇
-- 移动端目次抽屉、阅读设置（字号 / 字体）、标题锚点复制、分享、⌘K 快速跳转
-- 标签、归档、Pagefind 全文搜索、RSS、OG 分享图
+- 四季刊卷首随月份和昼夜切换，支持手动翻季、触屏轻扫与方向键。地址加 `?seed=数字` 可复现同一架紫藤。
+- 文集、类目与寻章共用四季圆窗。文集支持信笺和紧凑列表，类目有线装书封，书目可按季节、月份和日期查找。
+- 双栏阅读、专注模式、字号与行宽设置、移动端目次、图片画廊、摘录卡片、相关篇章
+- Pagefind 全文搜索、⌘K / Ctrl K 快速跳转、OG 分享图。主站和访客版均不生成 RSS。
 - 字体用 Fontsource 自托管，普通页面不请求 Google Fonts
 
 **私密与访问控制**
@@ -106,7 +105,7 @@ npm run deploy
 
 **KV 限速**：可选绑定 KV 命名空间到变量 `AUTH_BANS`，用于记录口令输错次数；未绑定则不限速，KV 异常时一律放行。
 
-**Twikoo**：`twikoo/wrangler.toml` 填入 D1 `database_id` 与 R2 公开访问地址 `R2_PUBLIC_URL`；部署成功后把 `workers.dev` 地址（推荐换成自定义域）写入 `web/src/components/TwikooComments.astro` 的 `ENV_ID`，等博客重新部署后评论区即生效。
+**Twikoo**：`twikoo/wrangler.toml` 填入 D1 `database_id` 与 R2 公开访问地址 `R2_PUBLIC_URL`；部署成功后把 `workers.dev` 地址（推荐换成自定义域）填入 Pages 的构建环境变量 `PUBLIC_TWIKOO_URL`，等博客重新部署后评论区即生效。
 
 **Android**：在 `android/app/src/main/java/com/example/blog/net/Auth.java` 填写站点地址与口令后再构建；口令会打进 APK，带真实口令的安装包不要公开发布。
 
@@ -117,9 +116,10 @@ npm run deploy
 ```bash
 cd web
 pnpm lint          # ESLint
-pnpm test          # 32 条 node:test 单元测试
-pnpm test:browser  # Playwright 浏览器回归（需先 npx playwright install chromium）
-pnpm test:build    # 合成文章 → 完整构建 → 产物断言
+pnpm test          # 33 条 node:test 单元测试
+pnpm exec playwright install chromium firefox webkit
+pnpm test:build    # 使用合成文章和图片构建测试站
+pnpm test:browser  # 在测试站运行浏览器回归
 ```
 
 GitHub Actions（`.github/workflows/ci.yml`）在每次 push / PR 时跑 `pnpm lint`、`pnpm test`、`pnpm build`。

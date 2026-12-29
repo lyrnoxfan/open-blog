@@ -1,4 +1,6 @@
 ---
+import IconBook from "@/assets/icons/IconBook.svg";
+import IconFeather from "@/assets/icons/IconFeather.svg";
 import { getCollection } from "astro:content";
 import { countWords } from "@/utils/countWords";
 import postFilter from "@/utils/postFilter";
@@ -15,57 +17,50 @@ const totalWords = posts.reduce(
 ---
 
 <p id="site-stats" class:list={["site-stats", className]}>
-  凡 <b>{posts.length}</b> 篇<span class="dot" aria-hidden="true"></span>积
-  <b class="em">{totalWords.toLocaleString("zh-CN")}</b> 字
+  <span>
+    <IconBook aria-hidden="true" />共 <b>{posts.length}</b> 篇
+  </span>
+  <span>
+    <IconFeather aria-hidden="true" />积{" "}
+    <b>{totalWords.toLocaleString("zh-CN")}</b> 字
+  </span>
 </p>
 
 <style>
-  .site-stats {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: baseline;
+  .site-stats,
+  .site-stats span {
+    display: flex;
+    align-items: center;
     gap: 0.3rem;
+  }
+  .site-stats {
     color: var(--ink-soft);
-    font-size: 0.875rem;
-    letter-spacing: 0.04em;
-    animation: stats-rise 600ms var(--ease-spring) both;
-    animation-delay: 120ms;
+    gap: 1.3rem;
+    font-size: 0.9375rem;
+    flex-wrap: wrap;
   }
-  @keyframes stats-rise {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
+  .site-stats svg {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-right: 0.2rem;
+    color: var(--wisteria);
   }
-  .site-stats b {
+  b {
+    font-weight: 500;
     color: var(--ink);
-    font-family: var(--ff-serif);
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .site-stats b.em {
-    background: linear-gradient(
-      135deg,
-      var(--seal),
-      color-mix(in srgb, var(--wisteria) 40%, var(--seal))
-    );
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-  .dot {
-    width: 0.3rem;
-    height: 0.3rem;
-    margin-inline: 0.35rem;
-    border-radius: 50% 0;
-    background: linear-gradient(135deg, var(--w0), var(--w3));
-    transform: translateY(-0.15em) rotate(45deg);
-    box-shadow: 0 0 0 2px
-      color-mix(in srgb, var(--wisteria-soft) 40%, transparent);
-  }
-  @media (prefers-reduced-motion: reduce) {
+  @media (width < 640px) {
     .site-stats {
-      animation: none;
+      font-size: 0.8125rem;
+      gap: 0.85rem;
+    }
+    .site-stats span {
+      gap: 0.18rem;
+    }
+    .site-stats svg {
+      width: 1rem;
+      height: 1rem;
     }
   }
 </style>

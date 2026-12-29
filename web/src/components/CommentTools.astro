@@ -1,0 +1,202 @@
+---
+const tools = [
+  ["bold", "加粗", "M6 4h7a4 4 0 0 1 0 8H6zm0 8h8a4 4 0 0 1 0 8H6z"],
+  ["italic", "斜体", "M10 4h10M4 20h10M15 4 9 20"],
+  [
+    "strike",
+    "删除线",
+    "M17 6c-2-3-10-3-10 1 0 2 2 3 5 4M7 18c2 3 10 3 10-1 0-2-2-3-5-4M3 12h18",
+  ],
+  ["quote", "引用", "M4 12h6v6H4v-6q0-6 6-6m4 6h6v6h-6v-6q0-6 6-6"],
+  ["code", "行内代码", "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"],
+  [
+    "link",
+    "插入链接",
+    "M9 15l6-6m-4-2 2-2a4.25 4.25 0 0 1 6 6l-2 2m-4 4-2 2a4.25 4.25 0 0 1-6-6l2-2",
+  ],
+];
+---
+
+<template id="comment-format">
+  <div class="ink-tools" role="group" aria-label="留言格式">
+    {tools.map(([action, label, path]) => (
+      <button
+        type="button"
+        data-format={action}
+        title={label}
+        aria-label={label}
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width={action === "bold" ? 2.6 : 1.8}
+        >
+          <path d={path} />
+        </svg>
+      </button>
+    ))}
+    <span role="status"></span>
+  </div>
+</template>
+<script>
+  // 每个回复框使用自己的选区，保留 Twikoo 的字数校验、预览与提交事件。
+  const box = document.getElementById("comments-box")!;
+  const shortcuts = new Map([
+    ["b", "bold"],
+    ["i", "italic"],
+    ["k", "link"],
+  ]);
+  const marks = new Map([
+    ["bold", "**"],
+    ["italic", "*"],
+    ["strike", "~~"],
+    ["code", "`"],
+  ]);
+
+  function format(field: HTMLTextAreaElement, kind: string) {
+    if (field.readOnly || field.disabled) return;
+    const value = field.value;
+    let start = field.selectionStart,
+      end = field.selectionEnd;
+    const selected = value.slice(start, end);
+    let replacement: string,
+      offset = 0,
+      length = selected.length;
+    const token = marks.get(kind);
+    if (token) {
+      if (
+        start >= token.length &&
+        value.slice(start - token.length, start) === token &&
+        value.slice(end, end + token.length) === token
+      ) {
+        start -= token.length;
+        end += token.length;
+        replacement = selected;
+      } else {
+        replacement = token + selected + token;
+        offset = token.length;
+      }
+    } else if (kind === "quote") {
+      start = value.slice(0, start).lastIndexOf("\n") + 1;
+      const lines = value.slice(start, end).split("\n");
+      const undo = lines.every(s => s.startsWith("> "));
+      replacement = lines.map(s => (undo ? s.slice(2) : "> " + s)).join("\n");
+      offset = replacement.length;
+      length = 0;
+    } else if (kind === "link") {
+      const text = selected || "链接文字";
+      replacement = "[" + text + "](https://)";
+      offset = selected ? text.length + 3 : 1;
+      length = selected ? 8 : text.length;
+    } else return;
+
+    const hint = field.parentElement?.querySelector<HTMLElement>(
+      ".ink-tools [role=status]"
+    );
+    if (!hint) return;
+    field.focus({ preventScroll: true });
+    if (
+      field.maxLength >= 0 &&
+      value.length - (end - start) + replacement.length > field.maxLength
+    ) {
+      hint.textContent = "超出字数限制";
+      return;
+    }
+    hint.textContent = "";
+    field.setRangeText(replacement, start, end, "end");
+    field.setSelectionRange(start + offset, start + offset + length);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function tool(e: Event) {
+    return (e.target as Element).closest<HTMLButtonElement>(
+      ".tk-submit .ink-tools button"
+    );
+  }
+  box.addEventListener("pointerdown", e => {
+    if (tool(e) && document.activeElement instanceof HTMLTextAreaElement)
+      e.preventDefault();
+  });
+  box.addEventListener("click", e => {
+    const button = tool(e);
+    const field = button?.closest(".tk-textarea")?.querySelector("textarea");
+    if (button && field) format(field, button.dataset.format!);
+  });
+  box.addEventListener("keydown", e => {
+    const field = e.target;
+    if (
+      !(field instanceof HTMLTextAreaElement) ||
+      !field.closest(".tk-submit .tk-textarea") ||
+      e.isComposing ||
+      e.keyCode === 229 ||
+      (!e.ctrlKey && !e.metaKey) ||
+      e.altKey ||
+      e.shiftKey
+    )
+      return;
+    const kind = shortcuts.get(e.key.toLowerCase());
+    if (!kind) return;
+    e.preventDefault();
+    e.stopPropagation();
+    format(field, kind);
+  });
+</script>
+
+<style>
+  .ink-tools {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 0.12rem;
+    flex-wrap: wrap;
+    padding: 0.22rem 0.4rem;
+    background: color-mix(in srgb, var(--wisteria-mist) 42%, var(--surface));
+    border: 1px solid var(--rule-strong);
+    border-bottom: 0;
+    border-radius: 0.7rem 0.7rem 0 0;
+    width: 100%;
+  }
+  .ink-tools button {
+    border: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 0.58rem;
+    flex: 1 0 2rem;
+    max-width: 2.5rem;
+    min-height: 2.25rem;
+    color: var(--ink-soft);
+    cursor: pointer;
+    transition:
+      background var(--dur),
+      color var(--dur);
+  }
+  .ink-tools button:is(:hover, :focus-visible) {
+    background: var(--wisteria-soft);
+    color: var(--wisteria-deep);
+  }
+  :global(#comments-box) .ink-tools button svg {
+    display: block;
+    width: 1.15rem;
+    height: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+  }
+  :global(#comments-box) .ink-tools button svg path {
+    fill: none;
+  }
+  .ink-tools span {
+    color: var(--seal);
+    font-size: 0.8rem;
+    margin-inline-start: auto;
+    padding-inline: 0.3rem;
+  }
+  .ink-tools span:empty {
+    display: none;
+  }
+</style>

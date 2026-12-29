@@ -1,6 +1,6 @@
 ---
 /**
- * 底部 Dock：全站唯一的主导航（手机拇指可达；桌面同样适用）。
+ * 底部 Dock：小屏主导航，宽屏由页头提供导航。
  * 下滑阅读时自动收起，上滑或停在页面底部时出现。
  * 实色纸面，不用毛玻璃。
  */
@@ -9,6 +9,10 @@ import IconArchive from "@/assets/icons/IconArchive.svg";
 import IconHash from "@/assets/icons/IconHash.svg";
 import IconSearch from "@/assets/icons/IconSearch.svg";
 import IconPen from "@/assets/icons/IconPen.svg";
+import IconList from "@/assets/icons/IconList.svg";
+
+type Props = { hasToc?: boolean };
+const { hasToc = false } = Astro.props;
 
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const first = path.split("/")[1] ?? "";
@@ -48,20 +52,32 @@ const isGuest = process.env.GUEST_BUILD === "1";
         </a>
       </li>
     ))}
+    {(hasToc || !isGuest) && <li class="dock-sep" aria-hidden="true"></li>}
+    {hasToc && (
+      <li>
+        <button
+          type="button"
+          class="dock-item dock-toc"
+          aria-label="打开目次"
+          aria-haspopup="dialog"
+          aria-controls="toc-mobile-dialog"
+        >
+          <IconList class="dock-icon" aria-hidden="true" />
+          <span>目次</span>
+        </button>
+      </li>
+    )}
     {!isGuest && (
-      <>
-        <li class="dock-sep" aria-hidden="true"></li>
-        <li>
-          <a
-            href="/desk/"
-            class="dock-item dock-write"
-            aria-current={writeActive ? "page" : undefined}
-          >
-            <IconPen class="dock-icon" aria-hidden="true" />
-            <span>执笔</span>
-          </a>
-        </li>
-      </>
+      <li>
+        <a
+          href={import.meta.env.DEV ? "/desk/index.html" : "/desk/"}
+          class="dock-item dock-write"
+          aria-current={writeActive ? "page" : undefined}
+        >
+          <IconPen class="dock-icon" aria-hidden="true" />
+          <span>执笔</span>
+        </a>
+      </li>
     )}
   </ul>
 </nav>
@@ -74,17 +90,26 @@ const isGuest = process.env.GUEST_BUILD === "1";
 
     let lastY = window.scrollY;
     let ticking = false;
+    const isHome = document.querySelector('[data-layout="index"]') !== null;
 
     const update = () => {
+      ticking = false;
       const y = window.scrollY;
       const nearBottom =
         window.innerHeight + y >= document.documentElement.scrollHeight - 80;
-      const hide = y > lastY + 4 && y > 240 && !nearBottom;
-      const show = y < lastY - 4 || nearBottom || y < 240;
-      if (hide) dock.dataset.hidden = "true";
-      else if (show) delete dock.dataset.hidden;
+      // 首页一开始下滑就让出目录区。慢速滚动也应累计到阈值后响应。
+      const threshold = isHome ? 32 : Math.min(180, window.innerHeight / 5);
+      if (
+        y <= threshold ||
+        nearBottom ||
+        y < lastY - 4 ||
+        dock.querySelector(":focus-visible")
+      ) {
+        delete dock.dataset.hidden;
+      } else if (y > lastY + 4) {
+        dock.dataset.hidden = "true";
+      } else return;
       lastY = y;
-      ticking = false;
     };
 
     window.addEventListener(
@@ -119,19 +144,8 @@ const isGuest = process.env.GUEST_BUILD === "1";
       transform 320ms var(--ease-spring),
       opacity 320ms var(--ease-out);
   }
-  /* 顶边一道极细的藤色，像信封封口 */
-  .dock::before {
-    content: "";
-    position: absolute;
-    top: -1px;
-    left: 50%;
-    width: 2.25rem;
-    height: 2px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--wisteria) 45%, transparent);
-    transform: translateX(-50%);
-  }
   .dock[data-hidden] {
+    pointer-events: none;
     transform: translate(-50%, calc(100% + 1.5rem));
     opacity: 0;
   }
@@ -144,7 +158,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
   .dock-item {
     position: relative;
     display: flex;
-    min-width: 3.5rem;
+    min-width: min(17vw, 3.75rem);
     min-height: 3.25rem;
     flex-direction: column;
     align-items: center;
@@ -197,15 +211,26 @@ const isGuest = process.env.GUEST_BUILD === "1";
     margin-inline: 0.2rem;
     background: var(--rule-strong);
   }
+  @media (width < 640px) {
+    .dock-list:has(.dock-toc):has(.dock-write) .dock-item {
+      min-width: min(14.3vw, 3.75rem);
+    }
+  }
+  .dock-toc,
   .dock-write {
-    color: var(--seal);
+    color: var(--wisteria);
   }
   .dock-write:hover,
   .dock-write[aria-current="page"] {
-    background: var(--seal-soft);
-    color: var(--seal);
+    background: var(--wisteria-soft);
+    color: var(--wisteria);
   }
-  @media (width >= 640px) {
+  @media (width >= 800px) {
+    .dock {
+      display: none;
+    }
+  }
+  @media (640px <= width < 800px) {
     .dock-item {
       min-height: 2.75rem;
       flex-direction: row;

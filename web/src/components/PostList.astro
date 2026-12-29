@@ -1,6 +1,6 @@
 ---
 /**
- * 文章列表：/posts 与 /tags/[tag] 共用，按年份分组（年份为手写赭色大字）。
+ * 文章列表：/posts 与 /tags/[tag] 共用，按年份分组。
  */
 import type { CollectionEntry } from "astro:content";
 import PostItem from "./PostItem.astro";
@@ -18,13 +18,125 @@ for (const post of posts) {
 }
 ---
 
-{groups.map(group => (
-  <section aria-label={`${group.year} 年`}>
-    <h2 class="year-mark">{group.year}</h2>
-    <ul>
-      {group.posts.map(post => (
-        <PostItem post={post} as="h3" />
-      ))}
-    </ul>
-  </section>
-))}
+{groups.length > 0 && (
+  <div class="journal" data-view="letters">
+    <div class="view-options" role="group" aria-label="文集布局" hidden>
+      <button data-layout="letters" type="button">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="2" y="4" width="16" height="12" rx="2" />
+          <path d="m3 5 7 5 7-5" />
+        </svg>
+        信笺
+      </button>
+      <button data-layout="list" type="button">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 5h1m4 0h9M3 10h1m4 0h9M3 15h1m4 0h9" />
+        </svg>
+        列表
+      </button>
+    </div>
+    <script is:inline>
+      (() => {
+        const journal = document.currentScript.parentElement;
+        const group = journal.querySelector(".view-options");
+        const buttons = group.querySelectorAll("button");
+        const set = value => {
+          const view = value === "list" ? "list" : "letters";
+          journal.dataset.view = view;
+          buttons.forEach(b =>
+            b.setAttribute("aria-pressed", String(b.dataset.layout === view))
+          );
+        };
+        let saved;
+        try {
+          saved = localStorage.getItem("journal-layout");
+        } catch {}
+        set(saved);
+        group.hidden = false;
+        buttons.forEach(
+          b =>
+            (b.onclick = () => {
+              set(b.dataset.layout);
+              try {
+                localStorage.setItem("journal-layout", b.dataset.layout);
+              } catch {}
+            })
+        );
+      })();
+    </script>
+    {groups.map(group => (
+      <section aria-label={`${group.year} 年`}>
+        <h2 class="year-mark">{group.year}</h2>
+        <ul>
+          {group.posts.map(post => (
+            <PostItem {post} />
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+)}
+<style>
+  .journal {
+    position: relative;
+    container-type: inline-size;
+  }
+  section + section {
+    margin-top: 2rem;
+  }
+  .year-mark {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font: 400 2.25rem/1 var(--ff-editorial);
+    letter-spacing: 0.015em;
+    margin-bottom: 0.75rem;
+  }
+  section:first-of-type .year-mark {
+    margin-right: 10.3rem;
+  }
+  .view-options:not([hidden]) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    gap: 1.15rem;
+  }
+  .view-options button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    position: relative;
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    min-height: 2.75rem;
+  }
+  .view-options svg {
+    width: 1.12rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.45;
+    stroke-linecap: round;
+  }
+  .view-options button[aria-pressed="true"] {
+    color: var(--wisteria);
+    font-weight: 600;
+  }
+  button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    bottom: 0.18rem;
+    width: 100%;
+    border-bottom: 2px solid currentColor;
+  }
+  ul {
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+  @media (width<520px) {
+    .year-mark {
+      font-size: 1.75rem;
+      margin-bottom: 0.5rem;
+    }
+  }
+</style>

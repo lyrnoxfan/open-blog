@@ -17,45 +17,102 @@
     const { signal } = controller;
     const el = document.getElementById("reading-progress");
     const sectionEl = document.getElementById("reading-section");
-    if (!el) return;
-    const bar: HTMLElement = el;
-
-    // 收集文章内 h2/h3 作为小节锚点
     const article = document.getElementById("article");
-    const headings = article
-      ? Array.from(article.querySelectorAll<HTMLHeadingElement>("h2, h3"))
-      : [];
+    if (!el || !article) return;
+    const ring = document.querySelector<SVGCircleElement>(
+      "#backToTop .btt-ring-fg"
+    );
+    const headings = Array.from(
+      article.querySelectorAll<HTMLHeadingElement>("h2, h3")
+    );
+    const resume = document.getElementById("reading-resume");
+    // 只在当前标签页记录正文中的相对位置，不存标题、路径和原文。
+    const key = "blog-position:" + article.dataset.bookmark;
+    try {
+      const saved = Number(sessionStorage.getItem(key));
+      if (
+        resume &&
+        saved > 0 &&
+        saved < 1 &&
+        !location.hash &&
+        window.scrollY < 10
+      ) {
+        resume.hidden = false;
+        resume.textContent = "接着读 · " + Math.round(saved * 100) + "%";
+        resume.addEventListener(
+          "click",
+          () => {
+            resume.hidden = true;
+            const { top, height } = article.getBoundingClientRect();
+            article.focus({ preventScroll: true });
+            window.scrollTo({
+              top: window.scrollY + top + height * saved,
+              behavior: "instant",
+            });
+          },
+          { signal }
+        );
+      }
+    } catch {
+      /* 无存储权限时不显示续读 */
+    }
+
+    const save = () => {
+      const { top, bottom, height } = article.getBoundingClientRect();
+      if (top >= 0) return;
+      try {
+        if (bottom <= innerHeight + 1) sessionStorage.removeItem(key);
+        else if (height >= 2 * innerHeight && -top >= 80)
+          sessionStorage.setItem(key, String(-top / height));
+      } catch {
+        /* 存储可选 */
+      }
+    };
+    window.addEventListener("pagehide", save, { signal });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) save();
+      },
+      { signal }
+    );
 
     let ticking = false;
     let lastSection: Element | null = null;
 
-    function update() {
+    const update = () => {
       ticking = false;
-      const scrollTop =
-        window.scrollY || document.documentElement.scrollTop || 0;
-      const docHeight = document.documentElement.scrollHeight;
+      if (signal.aborted) return;
+      // 以视口下沿已到达的正文比例计数，忽略相关推荐、前后篇和动态加载的留言。
+      const { top, height, bottom } = article.getBoundingClientRect();
       const winHeight = window.innerHeight;
-      const scrollable = docHeight - winHeight;
-
-      const progress = scrollable > 0 ? Math.min(scrollTop / scrollable, 1) : 1;
-      bar.style.transform = `scaleX(${progress})`;
+      const progress =
+        bottom <= winHeight + 1
+          ? 1
+          : Math.max(0, (winHeight - top) / Math.max(height, 1));
+      el.style.transform = `scaleX(${progress})`;
+      if (ring) ring.style.strokeDashoffset = String(1 - progress);
 
       // 当前小节名：找最后一个顶到视口 25% 线的标题
       if (sectionEl && headings.length) {
         const line = winHeight * 0.25;
         let current: Element | null = null;
         for (const h of headings) {
-          if (h.getBoundingClientRect().top <= line) current = h;
+          if (bottom > line && h.getBoundingClientRect().top <= line)
+            current = h;
           else break;
         }
         // 只在小节变化时写 DOM，避免每帧重排
         if (current !== lastSection) {
           lastSection = current;
-          sectionEl.textContent = current ? (current.textContent ?? "") : "";
-          sectionEl.style.opacity = current ? "1" : "0";
+          const label = current
+            ? (current.textContent ?? "").replace(/#$/, "").trim()
+            : "";
+          sectionEl.textContent = label;
+          sectionEl.style.opacity = label ? "1" : "0";
         }
       }
-    }
+    };
 
     const onScroll = () => {
       if (ticking) return;
@@ -64,6 +121,10 @@
     };
     window.addEventListener("scroll", onScroll, { passive: true, signal });
     window.addEventListener("resize", update, { signal });
+    const observer = new ResizeObserver(onScroll);
+    observer.observe(article);
+    observer.observe(document.body);
+    signal.addEventListener("abort", () => observer.disconnect());
     update();
   }
 
@@ -78,17 +139,24 @@
     left: 0;
     z-index: 100;
     width: 100%;
-    height: 2px;
+    height: 2.5px;
     background: linear-gradient(to right, var(--wisteria), var(--seal));
     pointer-events: none;
     transform: scaleX(0);
     transform-origin: 0 50%;
   }
 
-  /* 当前小节名：进度条下方一行极淡的字 */
+  /* 当前小节名：进度条下方悬浮签条 */
   .reading-section {
     position: fixed;
-    top: 0.4rem;
+    top: 6px;
+    padding: 0.2rem 0.85rem;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: var(--shadow-sm);
     left: 50%;
     transform: translateX(-50%);
     z-index: 99;

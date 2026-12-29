@@ -38,6 +38,16 @@ try {
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/api/twikoo") {
+      const {event} = route.request().postDataJSON();
+      const comment = {
+        id:"letter", _id:"letter", nick:"小满", comment:"<p>窗前的花开了。</p>",
+        created:Date.now(), avatar:"", likes:[], replies:[]
+      };
+      return route.fulfill({json:event==="GET_CONFIG"
+        ? {config:{DISPLAYED_FIELDS:"nick",REQUIRED_FIELDS:"nick"}}
+        : event==="COMMENT_GET" ? {count:1,data:[comment]} : {}});
+    }
     if (url.pathname.includes("/vendor/twikoo/")) twikooRequests.push(url.pathname);
     return route.continue();
   });
@@ -58,6 +68,45 @@ try {
   assert.ok(twikooRequests.includes("/vendor/twikoo/2.0.17/twikoo.all.min.js"));
   assert.ok(twikooRequests.includes("/vendor/twikoo/2.0.17/twikoo.css"));
   process.stdout.write("PASS built comments stay unloaded offscreen and load when scrolled into view\n");
+
+  // Exercise the actual vendored component, including dynamic reply mounts.
+  page.setDefaultTimeout(6000);
+  await page.locator("#comments-box .twikoo-ready").first().waitFor();
+  await page.getByLabel("昵称", {exact:true}).first().fill("清和");
+  const field = page.getByLabel("留言内容", {exact:true}).first();
+  const markup = page.locator(".ink-tools").first();
+  const full = "字".repeat(500);
+  await field.fill(full);
+  await markup.getByRole("button", { name: "加粗" }).click();
+  assert.equal(await field.inputValue(), full);
+  assert.match(await markup.innerText(), /超出字数限制/);
+  await field.fill("春风");
+  await field.press("Control+a");
+  await markup.getByRole("button", { name: "加粗" }).click();
+  assert.equal(await field.inputValue(), "**春风**");
+  await field.press("Control+b");
+  assert.equal(await field.inputValue(), "春风");
+  await field.press("Control+b");
+  await page.locator(".tk-preview").first().click();
+  await page.getByText("春风", {exact:true}).first().waitFor();
+  assert.equal(await page.locator(".tk-comment .tk-avatar-img").first().getAttribute("data-initial"),"小");
+  await page.setViewportSize({width:320,height:740});
+  await page.locator("#letter").getByRole("button", {name:"回复",exact:true}).click();
+  const reply = page.getByLabel("回复内容", { exact: true }).first();
+  await reply.fill("很喜欢");
+  await reply.press("Control+a");
+  await reply.press("Control+k");
+  assert.equal(await reply.inputValue(), "[很喜欢](https://)");
+  assert.equal(await page.locator("#command-palette[open]").count(), 0);
+  assert.equal(await page.locator(".ink-tools").count(), 2);
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll(".tk-submit textarea, .tk-submit .tk-send, .ink-tools button")].every(el => {
+    const rect=el.getBoundingClientRect();
+    return rect.x>=0 && rect.right<=innerWidth+1;
+  })));
+  await page.getByRole("button",{name:"取消",exact:true}).first().click();
+  assert.equal(await page.getByLabel("回复内容", {exact:true}).count(),0);
+  assert.equal(await field.inputValue(),"**春风**");
+  process.stdout.write("PASS Twikoo 2 mobile form, formatting, preview, reply, cancel and author initials\n");
 
   // Twikoo replaces #tcomment with its own #twikoo node. Readiness and the
   // failure hint must follow the live node instead of the detached original.

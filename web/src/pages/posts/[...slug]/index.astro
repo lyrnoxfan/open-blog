@@ -11,7 +11,7 @@ type Props = {
 };
 
 export async function getStaticPaths() {
-  // postFilter：与文集 / 标签 / 书目 / RSS 保持同一过滤口径，
+  // postFilter：与文集 / 标签 / 书目 保持同一过滤口径，
   // 计划发布（未来 pubDatetime）的文章不在发布时间前生成页面
   const posts = await getCollection("blog", postFilter);
   const postResult = posts.map(post => ({

@@ -1,0 +1,258 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { toZoned } from "@/utils/date";
+import { seasons, seasonOf } from "@/utils/seasons";
+import StampLandscape from "./StampLandscape.astro";
+import IconArrowRight from "@/assets/icons/IconArrowRight.svg";
+
+type Props = { posts: CollectionEntry<"blog">[]; archive?: boolean };
+const { posts, archive = false } = Astro.props;
+const counts = new Map<string, number>();
+for (const { data } of posts) {
+  const key = seasonOf(toZoned(data.pubDatetime, data.timezone).month());
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+---
+
+<section class="album" aria-labelledby="album-heading">
+  <div class="album-head">
+    <h2 id="album-heading">
+      <svg
+        width="23"
+        height="23"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="m3 6 9 7 9-7M3 19l6.5-8M21 19l-6.5-8" />
+      </svg>
+      四季邮册
+    </h2>
+    <span class="line"></span>
+    {archive ? (
+      <a href="/archives/" class="all" data-filter="" aria-current="true">
+        全部 · {posts.length} 篇
+      </a>
+    ) : (
+      <a href="/archives/" class="text-link">
+        全部书目 <IconArrowRight class="size-4" aria-hidden="true" />
+      </a>
+    )}
+  </div>
+  <div class="collection">
+    {seasons.map(({ id, name }) => {
+      const count = counts.get(id) ?? 0;
+      const Tag = count ? "a" : "div";
+      return (
+        <Tag
+          class={`season ${id}`}
+          href={count ? `/archives/?season=${id}` : undefined}
+          data-filter={count ? id : undefined}
+        >
+          <div class="legend">
+            <span lang="en">{id}</span>
+            <strong>{name}</strong>
+            <span class="amount">{count ? `${count} 篇` : "待寄"}</span>
+          </div>
+          <div class="print" aria-hidden="true">
+            <div class="stamp-paper">
+              <StampLandscape season={id} />
+            </div>
+          </div>
+          <svg
+            class="tick"
+            viewBox="0 0 20 20"
+            width="20"
+            height="20"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="10" fill="currentColor" />
+            <path
+              d="M5 10l3.5 3.5L15 7"
+              stroke="var(--surface)"
+              fill="none"
+              stroke-width="2"
+            />
+          </svg>
+        </Tag>
+      );
+    })}
+  </div>
+</section>
+
+<style>
+  .album {
+    margin-block: 0 2.5rem;
+  }
+  .album-head,
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+  .album-head {
+    margin-bottom: 1rem;
+    gap: 1rem;
+  }
+  h2 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+  h2 svg {
+    color: var(--wisteria);
+  }
+  .line {
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+  }
+  .all {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+    color: var(--ink-soft);
+  }
+  .all:hover,
+  .all[aria-current] {
+    color: var(--wisteria);
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
+  }
+  .collection {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .season {
+    --tone: var(--wisteria);
+    --tilt: 8deg;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    border-radius: var(--radius);
+    padding: 1.05rem 1.25rem;
+    color: var(--ink);
+    border: 1px solid color-mix(in srgb, var(--tone) 21%, var(--surface));
+    background: linear-gradient(
+      115deg,
+      var(--surface),
+      color-mix(in srgb, var(--tone) 13%, var(--surface))
+    );
+    box-shadow: var(--shadow-sm);
+    transition:
+      border-color var(--dur),
+      box-shadow var(--dur);
+  }
+  .summer {
+    --tone: light-dark(#24695d, #91d9c6);
+    --tilt: -6deg;
+  }
+  .autumn {
+    --tone: light-dark(#9b4825, #ffb786);
+  }
+  .winter {
+    --tone: light-dark(#405f96, #a7caff);
+    --tilt: -6deg;
+  }
+  .legend {
+    display: grid;
+    justify-items: start;
+  }
+  .legend [lang] {
+    text-transform: capitalize;
+    color: var(--tone);
+    font: 500 1.35rem/1.1 var(--ff-hand);
+  }
+  strong {
+    font: 600 1.375rem/1.6 var(--ff-serif);
+    letter-spacing: 0.08em;
+  }
+  .amount {
+    margin-top: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+  }
+  .print {
+    font-size: clamp(0.54rem, 1.12vw, 0.75rem);
+    transform: rotate(var(--tilt));
+    filter: drop-shadow(0 0.2rem 0.15rem rgb(32 22 66 / 13%));
+    transition: transform var(--dur-slow) var(--ease-spring);
+  }
+  .stamp-paper {
+    background: var(--surface);
+  }
+  a.season:is(:hover, :focus-visible, [aria-current]) {
+    border-color: var(--tone);
+    box-shadow: var(--shadow-md);
+  }
+  a.season:is(:hover, :focus-visible, [aria-current]) .print {
+    transform: translateY(-0.22rem);
+  }
+  .tick {
+    display: none;
+    position: absolute;
+    top: -0.4rem;
+    right: -0.4rem;
+    color: var(--tone);
+  }
+  [aria-current] .tick {
+    display: block;
+  }
+  div.season .print {
+    filter: grayscale(0.8);
+    opacity: 0.55;
+  }
+  @media (width < 920px) {
+    .collection {
+      gap: 0.75rem;
+    }
+    .season {
+      padding: 0.85rem;
+    }
+  }
+  @media (width < 760px) {
+    .collection {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .print {
+      font-size: clamp(0.42rem, 2vw, 0.7rem);
+    }
+    .season {
+      padding: 0.75rem 1rem;
+    }
+    strong {
+      font-size: 1.125rem;
+    }
+    .legend [lang] {
+      font-size: 1.125rem;
+    }
+    .album {
+      margin-bottom: 1.75rem;
+    }
+  }
+  @media (width < 385px) {
+    .collection {
+      gap: 0.55rem;
+    }
+    .season {
+      padding: 0.65rem 0.55rem;
+    }
+    .legend [lang] {
+      font-size: 0.97rem;
+    }
+    .album-head {
+      gap: 0.4rem;
+    }
+    h2 {
+      font-size: 1.15rem;
+      gap: 0.4rem;
+    }
+  }
+</style>

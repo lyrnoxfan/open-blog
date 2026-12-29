@@ -10,6 +10,7 @@
 
   html {
     overflow-y: scroll;
+    scroll-padding-bottom: calc(var(--dock-h) + 1.5rem + var(--safe-bottom));
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
@@ -40,41 +41,16 @@
       color var(--dur-slow) var(--ease-soft);
   }
 
-  /* 纸：一层极淡的纤维噪点 + 四角微微压暗，像一张冷灰纸面 */
-  body::before,
-  body::after {
+  /* 轻纸纹 */
+  body::before {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
-  }
-  body::before {
     opacity: var(--grain-opacity);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.18 0 0 0 0 0.2 0 0 0 0 0.26 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  body::after {
-    background: radial-gradient(
-      120% 90% at 50% 40%,
-      transparent 60%,
-      color-mix(in srgb, var(--paper-deep) 70%, transparent) 100%
-    );
-  }
-  /* 暗色：叠一层烛光暖晕（中心偏暖偏亮、四角更深），像灯下读旧信 */
-  html[data-theme="dark"] body::after {
-    background:
-      radial-gradient(
-        90% 70% at 50% 35%,
-        var(--candle) 0%,
-        transparent 70%
-      ),
-      radial-gradient(
-        130% 100% at 50% 45%,
-        transparent 50%,
-        color-mix(in srgb, var(--paper-deep) 85%, transparent) 100%
-      );
-  }
-
   ::selection {
     background: var(--highlight);
     color: var(--ink);
@@ -165,6 +141,11 @@
   padding-inline: var(--gutter);
 }
 
+/* 导览页更宽，保留文章的长读行宽 */
+.journal-layout {
+  --measure: var(--journal-width);
+}
+
 /* 底部给 Dock 让位 */
 .dock-spacer {
   height: calc(var(--dock-h) + 2.5rem + var(--safe-bottom));
@@ -175,9 +156,6 @@
  * 动效：页面切换与进场（尊重「减少动态效果」）
  * ================================================================ */
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation-duration: 220ms;

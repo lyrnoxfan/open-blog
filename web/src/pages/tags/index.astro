@@ -3,37 +3,377 @@ import { getCollection } from "astro:content";
 import Layout from "@/layouts/Layout.astro";
 import Main from "@/layouts/Main.astro";
 import Header from "@/components/Header.astro";
+import IconSearch from "@/assets/icons/IconSearch.svg";
 import getUniqueTags from "@/utils/getUniqueTags";
+import { toZoned } from "@/utils/date";
+import { sceneThumbnail } from "@/utils/landscapes";
+import { seasons } from "@/utils/seasons";
 import { SITE } from "@/config";
 
-const posts = await getCollection("blog");
-const tags = getUniqueTags(posts);
+const tags = getUniqueTags(await getCollection("blog"));
+const covers = await Promise.all(
+  seasons.slice(0, tags.length).map(({ id }) => sceneThumbnail(id))
+);
+const coverStyles = Object.fromEntries(
+  covers.flatMap(({ day, night }, i) => [
+    [`--day-${i}`, day],
+    [`--night-${i}`, night],
+  ])
+);
 ---
 
 <Layout title={`类目 | ${SITE.title}`}>
   <Header />
-  <Main
-    eyebrow="类目"
-    pageTitle="类目"
-    pageDesc={`凡 ${tags.length} 类。`}
-  >
-    {tags.length > 0 ? (
-      <ul class="catalog">
-        {tags.map(({ tag, tagName, count }) => (
-          <li>
-            <a href={`/tags/${tag}/`}>
-              <span class="name">{tagName}</span>
-              <span class="dots" aria-hidden="true" />
-              <span class="count">
-                {count}
-                <span class="sr-only"> 篇</span>
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
+  <Main eyebrow="Topics" pageTitle="类目" pageDesc={`共 ${tags.length} 类`}>
+    {tags.length ? (
+      <>
+        {tags.length > 1 && (
+          <div class="catalog-tools" hidden>
+            <label>
+              <IconSearch aria-hidden="true" class="size-5" />
+              <input
+                type="search"
+                aria-label="筛选类目"
+                placeholder="查找类目…"
+                autocomplete="off"
+              />
+            </label>
+            <select aria-label="类目排序">
+              <option value="count">按篇数</option>
+              <option value="date">最近发文</option>
+              <option value="name">按名称</option>
+            </select>
+          </div>
+        )}
+        <p id="catalog-status" class="sr-only" role="status"></p>
+        <div id="no-topic" hidden>
+          <p>没找到这个类目，试试更短的关键词。</p>
+          <button type="button" class="btn">
+            清除筛选
+          </button>
+        </div>
+        <ul class="catalog" style={coverStyles}>
+          {tags.map(({ tag, tagName, count, latest, timezone }) => (
+            <li
+              data-name={tagName}
+              data-count={count}
+              data-date={latest.getTime()}
+            >
+              <a href={`/tags/${tag}/`}>
+                <span class="binding" aria-hidden="true"></span>
+                <span
+                  class:list={[
+                    "name",
+                    { upright: /^[\p{Script=Han}]{1,4}$/u.test(tagName) },
+                  ]}
+                >
+                  {tagName}
+                </span>
+                <span class="count">{count} 篇</span>
+                <time datetime={latest.toISOString()}>
+                  <span class="sr-only">最近发文</span>
+                  {toZoned(latest, timezone).format("YYYY.MM")}
+                </time>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </>
     ) : (
       <p class="text-ink-soft">尚无类目。</p>
     )}
   </Main>
 </Layout>
+
+<script>
+  const catalog = document.querySelector<HTMLElement>(".catalog");
+  const tools = document.querySelector<HTMLElement>(".catalog-tools");
+  if (tools && catalog) {
+    const items = Array.from(catalog.querySelectorAll("li"));
+    const order = tools.querySelector("select")!;
+    const input = tools.querySelector("input")!;
+    const empty = document.getElementById("no-topic")!;
+    const filter = () => {
+      const q = input.value
+        .trim()
+        .toLowerCase()
+        .replace(/^[#＃]+/, "");
+      let count = 0;
+      for (const item of items) {
+        item.hidden = !item.dataset.name!.toLowerCase().includes(q);
+        if (!item.hidden) count++;
+      }
+      catalog.classList.toggle("compact", !!q || order.value === "name");
+      empty.hidden = !!count;
+      document.getElementById("catalog-status")!.textContent =
+        "共 " + count + " 个类目";
+    };
+    const sort = () => {
+      const key = order.value;
+      items.sort(
+        (a, b) =>
+          (key === "name"
+            ? 0
+            : Number(b.dataset[key]) - Number(a.dataset[key])) ||
+          a.dataset.name!.localeCompare(b.dataset.name!, "zh-CN")
+      );
+      catalog.replaceChildren(...items);
+      filter();
+    };
+    order.onchange = sort;
+    input.oninput = filter;
+    empty.querySelector("button")!.onclick = () => {
+      input.value = "";
+      filter();
+      input.focus();
+    };
+    tools.hidden = false;
+    sort();
+  }
+</script>
+<style>
+  .catalog-tools:not([hidden]),
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .catalog-tools {
+    border-bottom: 1px solid var(--ink);
+    margin-bottom: 1.7rem;
+    padding-bottom: 0.4rem;
+  }
+  label {
+    flex: 1;
+    min-width: 0;
+    color: var(--wisteria);
+  }
+  label :global(svg) {
+    flex: none;
+  }
+  .catalog-tools :is(input, select) {
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    min-height: 2.9rem;
+    color: var(--ink);
+    background: transparent;
+  }
+  label input {
+    width: 100%;
+    min-width: 0;
+    font-size: 1.125rem;
+  }
+  input::placeholder {
+    color: var(--ink-faint);
+  }
+  select {
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  select option {
+    background: var(--surface);
+  }
+  .catalog-tools input:focus-visible {
+    box-shadow: none;
+  }
+  .catalog-tools:has(input:focus-visible) {
+    border-color: var(--wisteria);
+    box-shadow: 0 1px var(--wisteria);
+  }
+  #no-topic {
+    text-align: center;
+    margin: 3rem 0;
+    color: var(--ink-soft);
+  }
+  #no-topic button {
+    margin-top: 1rem;
+  }
+  .catalog {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: clamp(0.875rem, 1.5vw, 1.4rem);
+  }
+  li {
+    grid-column: span 2;
+    min-width: 0;
+  }
+  a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.9rem;
+    height: 100%;
+    padding-block: 1.18rem;
+    border-bottom: 1px solid var(--rule);
+    transition: color var(--dur);
+  }
+  .name {
+    overflow-wrap: anywhere;
+    font: 600 1.12rem/1.55 var(--ff-serif);
+  }
+  .name::before {
+    content: "#";
+    color: var(--wisteria);
+    margin-right: 0.55rem;
+    font: 1rem var(--ff-editorial);
+  }
+  .count {
+    color: var(--wisteria);
+    font-size: 0.84rem;
+  }
+  time {
+    color: var(--ink-soft);
+    font: 0.88rem/1.5 var(--ff-editorial);
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  a:is(:hover, :focus-visible) {
+    color: var(--wisteria);
+  }
+  .binding {
+    display: none;
+  }
+  /* 排序时书封随位置更换，筛选结果保持为简洁的目录。 */
+  li:first-child {
+    --day: var(--day-0);
+    --night: var(--night-0);
+  }
+  li:nth-child(2) {
+    --day: var(--day-1);
+    --night: var(--night-1);
+  }
+  li:nth-child(3) {
+    --day: var(--day-2);
+    --night: var(--night-2);
+  }
+  li:nth-child(4) {
+    --day: var(--day-3);
+    --night: var(--night-3);
+  }
+  .catalog:not(.compact) li:nth-child(-n + 4) {
+    grid-column: span 1;
+    margin-bottom: 1.25rem;
+  }
+  .catalog:not(.compact) li:nth-child(-n + 4) a {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.3rem;
+    padding: 0;
+    border: 0;
+    --book-height: clamp(11.25rem, 16vw, 14.75rem);
+  }
+  .binding {
+    width: 100%;
+    height: var(--book-height);
+    margin: 0 0 0.45rem;
+    position: relative;
+    border-radius: 2px 5px 5px 2px;
+    background: var(--paper-deep) var(--day) 93% center / cover;
+    box-shadow:
+      inset 0 0 0 1px #70543933,
+      0 2px var(--surface),
+      0 3px var(--rule-strong),
+      0 6px 11px -4px #472d1b33;
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  :global([data-theme="dark"]) .binding {
+    background-image: var(--night);
+  }
+  .binding::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 10%;
+    background: linear-gradient(
+      90deg,
+      #46341e55,
+      #fff2 44%,
+      #46341e1a 85%,
+      #46341e4d
+    );
+    border-right: 1px solid #fff5;
+  }
+  .binding::after {
+    content: "";
+    position: absolute;
+    inset: 9% auto 9% 0;
+    width: 10%;
+    border: 1px solid #ffefd0;
+    border-left: 0;
+    box-shadow: 1px 0 1px #39230d70;
+    background: linear-gradient(
+      transparent 33%,
+      #ffefd0 33% calc(33% + 1px),
+      transparent 0 66%,
+      #ffefd0 66% calc(66% + 1px),
+      transparent 0
+    );
+  }
+  .catalog:not(.compact) li:nth-child(-n + 4) .binding {
+    display: block;
+  }
+  .catalog:not(.compact) li:nth-child(-n + 4) .name {
+    position: absolute;
+    left: 17%;
+    top: 0.88rem;
+    max-width: 77%;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    background: #fffbefef;
+    border: 1px solid #8065407a;
+    outline: 1px solid #80654066;
+    outline-offset: -4px;
+    padding: 0.5rem 0.65rem;
+    color: #342b25;
+    font-size: 1rem;
+    letter-spacing: 0.025em;
+    box-shadow: 0 2px 6px #46341e12;
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .catalog:not(.compact) li:nth-child(-n + 4) .name::before {
+    content: none;
+  }
+  .catalog:not(.compact) li:nth-child(-n + 4) .upright {
+    display: block;
+    writing-mode: vertical-rl;
+    font-size: 1.25rem;
+    line-height: 1.15;
+    letter-spacing: 0.14em;
+    padding: 0.8rem 0.48rem 0.65rem;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .catalog:not(.compact)
+      li:nth-child(-n + 4)
+      a:is(:hover, :focus-visible)
+      :is(.binding, .name) {
+      transform: translateY(-0.32rem);
+    }
+  }
+  @media (width < 680px) {
+    .catalog-tools {
+      margin-bottom: 1.2rem;
+    }
+    .catalog {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .catalog:not(.compact) li:nth-child(-n + 4) a {
+      --book-height: clamp(9.5rem, 41vw, 12rem);
+    }
+    .catalog:not(.compact) li:nth-child(-n + 4) .upright {
+      font-size: 1.1rem;
+    }
+    .count,
+    time {
+      font-size: 0.8rem;
+    }
+    a {
+      padding-block: 0.95rem;
+    }
+  }
+</style>

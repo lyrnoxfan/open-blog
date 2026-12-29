@@ -1,10 +1,4 @@
-/* 首屏衬线 subset：只含首页固定文案 + 当前首页 6 篇文章标题用到的字。
- * 由 scripts/gen-hero-subset.mjs 从 Google Fonts 的 text= 子集生成，
- * 400/600/700 各约 22KB，合计约 66KB；不含这些字时回落到
- * @fontsource-variable/noto-serif-sc 的完整分片（同样是 block，不显示备用字体）。
- * 子集使用独立字体族，避免浏览器在同名字体族中优先选择完整分片。
- * 发新文章、改首屏文案后，跑一次 node scripts/gen-hero-subset.mjs 重新生成。
- */
+/* 固定字库沿用开源版。构建时从本地 Fontsource 分片补齐卷首标题。 */
 @font-face {
   font-family: "Noto Serif SC Hero";
   font-style: normal;

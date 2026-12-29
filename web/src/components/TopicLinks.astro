@@ -1,0 +1,111 @@
+---
+import type { TagInfo } from "@/utils/getUniqueTags";
+import IconArrowRight from "@/assets/icons/IconArrowRight.svg";
+type Props = { title: string; topics: TagInfo[] };
+const { title, topics } = Astro.props;
+---
+
+{topics.length > 0 && (
+  <nav aria-label={title} class="topic-links">
+    <header>
+      <h2>{title}</h2>
+      <a href="/tags/">
+        全部类目
+        <IconArrowRight class="size-4" aria-hidden="true" />
+      </a>
+    </header>
+    <ul>
+      {topics.map(({ tag, tagName, count }) => (
+        <li>
+          <a href={`/tags/${tag}/`}>
+            <span>{tagName}</span>
+            <small>
+              {count}
+              <span class="sr-only"> 篇</span>
+            </small>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+<style>
+  .topic-links {
+    margin-top: 2.35rem;
+  }
+  header,
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  header {
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin-bottom: 0.55rem;
+  }
+  h2 {
+    font: 600 1.25rem var(--ff-serif);
+    letter-spacing: 0.06em;
+  }
+  header a {
+    color: var(--wisteria);
+    font-size: 0.88rem;
+    gap: 0.4rem;
+  }
+  header a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3rem;
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 0.8rem;
+  }
+  li {
+    min-width: 0;
+    max-width: 100%;
+  }
+  li a {
+    gap: 0.55rem;
+    padding: 0.3rem 0.85rem;
+    border-radius: 3px;
+    font-size: 0.94rem;
+    background: color-mix(in srgb, var(--wisteria) 7%, var(--paper));
+    overflow-wrap: anywhere;
+    transition:
+      background var(--dur),
+      color var(--dur);
+  }
+  li a::before {
+    content: "#";
+    font: 1rem var(--ff-editorial);
+    margin-right: -0.27rem;
+    color: var(--wisteria);
+  }
+  li a:is(:hover, :focus-visible) {
+    color: var(--wisteria-deep);
+    background: var(--wisteria-soft);
+  }
+  small {
+    font: 0.86rem var(--ff-editorial);
+    color: var(--ink-soft);
+  }
+  @media (width < 520px) {
+    .topic-links {
+      margin-top: 1.55rem;
+    }
+    ul {
+      gap: 0.5rem;
+    }
+    li a {
+      font-size: 0.86rem;
+      padding: 0.3rem 0.6rem;
+      min-height: 2.45rem;
+    }
+    h2 {
+      font-size: 1.15rem;
+    }
+  }
+</style>
