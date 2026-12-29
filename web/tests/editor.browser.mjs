@@ -84,7 +84,7 @@ async function setup(
       if(choice)choice.querySelector(accept?"#approve":"#decline").click();
     }).observe(document,{subtree:true,attributes:true,attributeFilter:["open"]});
   },acceptDraft);
-  await page.route("**/*", async route => {
+  await context.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.origin !== origin) return route.abort();
     if (u.pathname === "/desk/")
@@ -1111,4 +1111,138 @@ test("editor formatting is reversible and slash templates select their placehold
   await page.keyboard.insertText("开篇");
   assert.equal(await body.inputValue(), "## 开篇");
   assert.deepEqual(errors, []);
+});
+
+test("two tabs opening the same article before editing receive separate draft slots", async t => {
+  const { page, context } = await setup(t);
+  const other = await context.newPage();
+  await open(page, "Post A", "A OLD BODY");
+  await other.goto(origin + "/desk/");
+  await open(other, "Post A", "A OLD BODY");
+  // The second tab saves first, before an autosave has populated the shared key.
+  for (const [tab, body] of [
+    [other, "second version"],
+    [page, "first version"],
+  ]) {
+    await tab.fill("#markdown", body);
+    await tab.press("#markdown", "Control+s");
+  }
+  const versions = await page.evaluate(() =>
+    Object.fromEntries(
+      Object.keys(localStorage)
+        .filter(k => k.startsWith("blog-draft:"))
+        .map(k => [k, JSON.parse(localStorage.getItem(k))])
+    )
+  );
+  assert.equal(Object.keys(versions).length, 2);
+  assert.equal(versions["blog-draft:post-a"].markdown, "first version");
+  const alternate = Object.entries(versions).find(([key]) =>
+    key.startsWith("blog-draft:new:")
+  )[1];
+  assert.equal(alternate.markdown, "second version");
+  assert.equal(alternate._sha, A1);
+  await other.click("#back");
+  await other.click("[data-filter=local]");
+  assert.equal(await other.locator(".post").count(), 2);
+  await other.locator(".post").filter({ hasText: "本机副本" }).click();
+  await other.click("#approve");
+  await other.waitForFunction(
+    () => document.querySelector("#markdown").value === "second version"
+  );
+  await other.click("#fold-meta");
+  await other.click("#discard");
+  await other.click("#approve");
+  await other.locator("#view-list").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("blog-draft:post-a")).markdown
+    ),
+    "first version"
+  );
+});
+
+test("browsers without Web Locks write an isolated draft and never overwrite an existing version", async t => {
+  const { page, errors } = await setup(t);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "locks", { value: undefined });
+    localStorage.setItem(
+      "blog-draft:post-a",
+      JSON.stringify({ _slug: "post-a", markdown: "already saved" })
+    );
+  });
+  await open(page, "Post A", "A OLD BODY");
+  await page.fill("#markdown", "my version");
+  await page.press("#markdown", "Control+s");
+  await page.fill("#markdown", "my final version");
+  await page.click("#back");
+  const versions = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter(k => k.startsWith("blog-draft:"))
+      .map(k => JSON.parse(localStorage.getItem(k)).markdown)
+  );
+  assert.deepEqual(versions.sort(), ["already saved", "my final version"]);
+  assert.deepEqual(errors, []);
+});
+
+test("a stale sync response cannot replace a more recent successful edit", async t => {
+  let started;
+  const syncing = new Promise(resolve => (started = resolve));
+  const { page } = await setup(t, async (route, u) => {
+    if (u.pathname !== "/api/admin/articles") return;
+    if (route.request().method() === "PUT") {
+      await json(route, { ok: true, sha: A2, hidden: ["post-a"] });
+      return true;
+    }
+    if (!u.search) {
+      started(route);
+      return true;
+    }
+  });
+  await page.click("#sync");
+  const old = await syncing;
+  await open(page, "Post A", "A OLD BODY");
+  await page.fill("#title", "Newest title");
+  await page.click("#save");
+  await page.locator("#view-list").waitFor();
+  await json(old, { articles, tags: ["blog"] });
+  await page.locator("#sync:enabled").waitFor();
+  const latest = page.locator(".post").filter({ hasText: "Newest title" });
+  assert.equal(await latest.count(), 1);
+  assert.match(await latest.innerText(), /访客隐藏/);
+  assert.equal(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("blog-articles-cache-v2")).articles[0]
+          .sha
+    ),
+    A2
+  );
+});
+
+test("phone article settings distinguish cloud deletion from discarding the local draft", async t => {
+  const { page } = await setup(t);
+  await open(page, "Post A", "A OLD BODY");
+  await page.fill("#markdown", "local changes");
+  await page.press("#markdown", "Control+s");
+  await page.click("#fold-meta");
+  for (const width of [320, 360, 390, 768, 900, 1280]) {
+    await page.setViewportSize({ width, height: 740 });
+    const issues = await page.evaluate(() => {
+      return ["#export-md", "#discard", "#delete", ".visibility"].filter(
+        selector => {
+          const rect = document.querySelector(selector).getBoundingClientRect();
+          return rect.x < 0 || rect.right > innerWidth + 1 || rect.height < 44;
+        }
+      );
+    });
+    assert.deepEqual(issues, []);
+    if (width < 560)
+      assert.ok(
+        await page.evaluate(
+          () =>
+            document.querySelector("#discard").getBoundingClientRect().bottom <
+            document.querySelector("#delete").getBoundingClientRect().top
+        )
+      );
+  }
 });
