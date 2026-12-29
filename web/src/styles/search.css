@@ -1,0 +1,150 @@
+/* 仅在寻章页加载，文章页不再带入搜索界面。 */
+#pagefind-search form {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--ink);
+  gap: 0.85rem;
+}
+#pagefind-search form:focus-within {
+  border-color: var(--wisteria);
+  box-shadow: 0 1px var(--wisteria);
+}
+#pagefind-search input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  min-width: 0;
+  min-height: 3.5rem;
+  font: 1.18rem var(--ff-serif);
+  color: var(--ink);
+}
+#pagefind-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+#pagefind-search button {
+  min-height: 2.75rem;
+  color: var(--wisteria);
+  font-size: 0.9rem;
+}
+#pagefind-search .search-scope {
+  display: flex;
+  gap: 1.25rem;
+  margin-top: 0.4rem;
+}
+#pagefind-search [data-scope] {
+  color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
+  padding-inline: 0.3rem;
+}
+#pagefind-search [aria-pressed="true"] {
+  color: var(--wisteria);
+  font-weight: 600;
+  border-color: currentColor;
+}
+#pagefind-search .pagefind-ui__message:not(:empty) {
+  color: var(--ink-soft);
+  padding-block: 1rem;
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
+}
+#pagefind-search :is(#search-retry, #search-more) {
+  padding-inline: 1rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2rem;
+  margin-bottom: 0.8rem;
+}
+#pagefind-search #search-more:not([hidden]) {
+  display: block;
+  margin: 1.5rem auto;
+}
+#pagefind-search .match-meta {
+  font: 0.82rem/1.65 var(--ff-sans);
+  font-variant-numeric: tabular-nums;
+  margin: 0.24rem 0 0.54rem;
+  color: var(--wisteria);
+  white-space: pre-wrap;
+}
+#pagefind-search .pagefind-ui__results {
+  counter-reset: match;
+}
+#pagefind-search .pagefind-ui__result {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5rem;
+  padding-block: 1.45rem;
+  border-top: 1px solid var(--rule);
+}
+#pagefind-search .pagefind-ui__result::before {
+  counter-increment: match;
+  content: counter(match, decimal-leading-zero);
+  color: var(--wisteria);
+  font: 1.4rem/1.45 var(--ff-editorial);
+  font-variant-numeric: tabular-nums;
+}
+#pagefind-search .pagefind-ui__result-inner {
+  margin-top: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#pagefind-search .pagefind-ui__result-link {
+  font: 600 1.28rem/1.6 var(--ff-serif);
+  max-width: 100%;
+  color: var(--ink);
+  text-decoration: none;
+}
+#pagefind-search .pagefind-ui__result-link:hover {
+  color: var(--wisteria);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+#pagefind-search .pagefind-ui__result-excerpt {
+  color: var(--ink-soft);
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.94rem;
+  line-height: 1.85;
+}
+#pagefind-search .pagefind-ui__result-nested {
+  max-width: 100%;
+  border-top: 1px dashed var(--rule);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+#pagefind-search .pagefind-ui__result-nested a {
+  font: 600 1rem/2 var(--ff-serif);
+  color: var(--wisteria);
+}
+#pagefind-search .pagefind-ui__result-nested a::before {
+  content: "";
+  display: inline-block;
+  width: 0.58rem;
+  height: 0.58rem;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 0.2rem;
+  margin: 0 0.55rem 0.16rem 0;
+}
+#pagefind-search mark {
+  background: var(--wisteria-soft);
+  color: var(--wisteria-deep);
+  font-weight: 600;
+  padding-inline: 0.12em;
+}
+@media (width<520px) {
+  #pagefind-search .pagefind-ui__result {
+    gap: 0.9rem;
+    padding-block: 1.15rem;
+  }
+  #pagefind-search .pagefind-ui__result::before {
+    font-size: 1.15rem;
+  }
+  #pagefind-search .pagefind-ui__result-link {
+    font-size: 1.1rem;
+  }
+  #pagefind-search .pagefind-ui__result-excerpt {
+    font-size: 0.89rem;
+  }
+}

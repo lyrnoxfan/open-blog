@@ -395,3 +395,103 @@ test("journal titles and postage stay separate on narrow phones", async t => {
   assert.ok((await title.boundingBox()).width > bounds.width);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
+
+test("mobile cover switches seasons and the latest directory survives a round trip", async t => {
+  const page = await fixturePage(t, { viewport: {width: 320,height: 670} });
+  await page.goto(origin + "/");
+  await page.click("[data-turn=winter]");
+  const latest = page.locator(".contents:visible [data-mode=latest]");
+  await latest.click();
+  await page.waitForURL(origin + "/?view=latest");
+  assert.equal(await latest.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".contents:visible").count(), 1);
+  assert.equal(await page.locator(".entry:visible").count(), 2);
+  await page.locator(".entry:visible").first().click();
+  await page.click("#back-button");
+  await page.waitForURL(origin + "/?view=latest");
+  await page.locator(".contents[data-issue=latest]").waitFor();
+  await page.click("[data-turn=summer]");
+  assert.ok(await page.isVisible(".contents[data-issue=summer]"));
+  assert.equal(await page.getAttribute("[data-turn=summer]", "aria-pressed"), "true");
+  assert.equal(page.url(), origin + "/");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test("title and topic search stays within this edition if the index fails, and full text can recover", async t => {
+  const page = await fixturePage(t, { viewport: { width: 320, height: 640 } });
+  let blocked = true;
+  let requests = 0;
+  await page.route("**/pagefind/pagefind.js*", route => {
+    requests++;
+    return blocked ? route.abort() : route.fallback();
+  });
+  await page.goto(origin + "/search/?q=fixture");
+  await page.locator("#search-retry").waitFor({ timeout: 9000 });
+  assert.equal(await page.locator(".pagefind-ui__result-link").count(), 2);
+  assert.match(
+    await page.innerText("[role=search] ~ [role=status]"),
+    /标题和类目/
+  );
+  blocked = false;
+  await page.click("#search-retry");
+  await page.waitForSelector(".pagefind-ui__result mark", { timeout: 10000 });
+  assert.equal(await page.isHidden("#search-retry"), true);
+  await page.click('[data-scope="catalog"]');
+  assert.equal(await page.locator(".pagefind-ui__result-link").count(), 2);
+  const before = requests;
+  await page.goto(origin + "/__guest/search/?q=fixture&scope=catalog");
+  await page.waitForSelector(".pagefind-ui__result-link");
+  assert.equal(await page.locator(".pagefind-ui__result-link").count(), 1);
+  assert.equal(
+    await page.locator(".pagefind-ui__result-link").getAttribute("href"),
+    "/posts/public-fixture/"
+  );
+  assert.equal(requests, before);
+});
+
+test("a slow full text result never replaces a later local search or a cleared input", async t => {
+  const page = await fixturePage(t);
+  let hold;
+  const intercepted = new Promise(resolve => {
+    page.route("**/pagefind/pagefind.js*", route => {
+      hold = route;
+      resolve();
+    });
+  });
+  await page.goto(origin + "/search/?q=fixture");
+  await intercepted;
+  await page.click('[data-scope="catalog"]');
+  const input = page.getByLabel("搜索文章", { exact: true });
+  await input.fill("public");
+  await hold.fallback();
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator(".pagefind-ui__result-link").count(), 1);
+  await page.click(".pagefind-ui__search-clear");
+  assert.equal(page.url(), origin + "/search/");
+  assert.equal(await page.locator(".pagefind-ui__result-link").count(), 0);
+});
+
+test("a failed cover keeps a painted scene until the connection returns", async t => {
+  const page = await fixturePage(t, { viewport: { width: 390, height: 740 } });
+  await page.route("**/*.webp", r => r.abort());
+  await page.goto(origin + "/");
+  const img = page.locator(".landscape").first();
+  assert.equal(await img.evaluate(el => el.naturalWidth), 0);
+  assert.equal(await img.evaluate(el => getComputedStyle(el).opacity), "0");
+  assert.ok(await page.locator(".panorama .lake-sketch").first().isVisible());
+  await page.unroute("**/*.webp");
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await page.waitForFunction(
+    () => {
+      const image = document.querySelector(".landscape");
+      return (
+        image.complete &&
+        image.naturalWidth > 0 &&
+        getComputedStyle(image).opacity === "1"
+      );
+    },
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(await img.evaluate(el => getComputedStyle(el).opacity), "1");
+});

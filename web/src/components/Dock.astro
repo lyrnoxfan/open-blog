@@ -11,8 +11,10 @@ import IconSearch from "@/assets/icons/IconSearch.svg";
 import IconPen from "@/assets/icons/IconPen.svg";
 import IconList from "@/assets/icons/IconList.svg";
 
-type Props = { hasToc?: boolean };
-const { hasToc = false } = Astro.props;
+import IconBookmark from "@/assets/icons/IconBookmark.svg";
+
+type Props = { hasToc?: boolean; isPost: boolean };
+const { hasToc = false, isPost } = Astro.props;
 
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const first = path.split("/")[1] ?? "";
@@ -41,7 +43,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
 <nav id="app-dock" class="dock" aria-label="主导航">
   <ul class="dock-list">
     {items.map(item => (
-      <li>
+      <li class:list={[item.href !== "/" && "nav-only"]}>
         <a
           href={item.href}
           class="dock-item"
@@ -52,7 +54,9 @@ const isGuest = process.env.GUEST_BUILD === "1";
         </a>
       </li>
     ))}
-    {(hasToc || !isGuest) && <li class="dock-sep" aria-hidden="true"></li>}
+    {(hasToc || !isGuest) && (
+      <li class="dock-sep nav-only" aria-hidden="true"></li>
+    )}
     {hasToc && (
       <li>
         <button
@@ -67,8 +71,56 @@ const isGuest = process.env.GUEST_BUILD === "1";
         </button>
       </li>
     )}
+    {isPost && (
+      <>
+        <li class="read-only">
+          <button
+            type="button"
+            class="dock-item"
+            id="dock-mark"
+            aria-pressed="false"
+            title="书签仅保存在当前标签页"
+          >
+            <IconBookmark class="dock-icon" aria-hidden="true" />
+            <span>书签</span>
+          </button>
+          <span id="dock-hint" role="status"></span>
+        </li>
+        <li class="read-only">
+          <button
+            type="button"
+            class="dock-item"
+            id="dock-settings"
+            aria-controls="rs-panel"
+            aria-expanded="false"
+          >
+            <span class="dock-icon dock-aa" aria-hidden="true">
+              Aa
+            </span>
+            <span>排版</span>
+          </button>
+        </li>
+        <li class="read-only">
+          <a href="#comments-title" class="dock-item">
+            <svg
+              class="dock-icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3ZM7 9h10M7 13h6" />
+            </svg>
+            <span>留言</span>
+          </a>
+        </li>
+      </>
+    )}
     {!isGuest && (
-      <li>
+      <li class="nav-only">
         <a
           href={import.meta.env.DEV ? "/desk/index.html" : "/desk/"}
           class="dock-item dock-write"
@@ -90,19 +142,22 @@ const isGuest = process.env.GUEST_BUILD === "1";
 
     let lastY = window.scrollY;
     let ticking = false;
-    const isHome = document.querySelector('[data-layout="index"]') !== null;
+    const settings = document.getElementById("dock-settings");
+    const giveWay =
+      document.querySelector('[data-layout="index"], #article') !== null;
 
     const update = () => {
       ticking = false;
       const y = window.scrollY;
       const nearBottom =
         window.innerHeight + y >= document.documentElement.scrollHeight - 80;
-      // 首页一开始下滑就让出目录区。慢速滚动也应累计到阈值后响应。
-      const threshold = isHome ? 32 : Math.min(180, window.innerHeight / 5);
+      // 卷首与文章页一开始下滑就让出目录区。慢速滚动也应累计到阈值后响应。
+      const threshold = giveWay ? 32 : Math.min(180, window.innerHeight / 5);
       if (
         y <= threshold ||
         nearBottom ||
         y < lastY - 4 ||
+        settings?.getAttribute("aria-expanded") === "true" ||
         dock.querySelector(":focus-visible")
       ) {
         delete dock.dataset.hidden;
@@ -215,6 +270,47 @@ const isGuest = process.env.GUEST_BUILD === "1";
     .dock-list:has(.dock-toc):has(.dock-write) .dock-item {
       min-width: min(14.3vw, 3.75rem);
     }
+  }
+  /* 阅读正文时仍保留卷首与目次。上滑可唤回，其余时间沿用主导航。 */
+  .dock:not([data-reading]) .read-only,
+  .dock[data-reading] .nav-only {
+    display: none;
+  }
+  .dock[data-reading] .dock-list .dock-item {
+    min-width: min(17vw, 3.75rem);
+  }
+  #dock-hint:not(:empty) {
+    position: absolute;
+    bottom: calc(100% + 0.8rem);
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    font-size: 0.86rem;
+    color: var(--ink);
+    background: var(--surface);
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    width: max-content;
+    max-width: calc(100% - 5.5rem);
+    box-shadow: var(--shadow-md);
+    pointer-events: none;
+  }
+  .dock:has([aria-expanded="true"]) #dock-hint {
+    display: none;
+  }
+  .dock-aa {
+    display: grid;
+    place-content: center;
+    font: 1.25rem/1 var(--ff-editorial);
+    letter-spacing: -0.03em;
+  }
+  .dock-item:is([aria-pressed="true"], [aria-expanded="true"]) {
+    background: var(--wisteria-soft);
+    color: var(--wisteria-deep);
+  }
+  #dock-mark[aria-pressed="true"] svg {
+    fill: currentColor;
   }
   .dock-toc,
   .dock-write {

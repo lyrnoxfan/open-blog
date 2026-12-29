@@ -1,4 +1,4 @@
-import { micromark } from "micromark";
+import { micromark, parse, postprocess, preprocess } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 
 // 与 Astro 文章使用同一套 Markdown / GFM 语法。不执行原文里的 HTML。
@@ -67,4 +67,31 @@ export function renderMarkdown(target, source) {
   target.replaceChildren(body);
   for (const el of target.querySelectorAll(".preview-table, pre"))
     scrollRegions.observe(el);
+}
+
+// 只在打开目次时取源文位置。沿用预览解析器，避免把代码围栏里的 # 识别为标题。
+export function outline(source) {
+  const chunks = preprocess()(source, undefined, true);
+  const events = postprocess(parse(options).document().write(chunks));
+  const headings = [];
+  const slice = token => source.slice(token.start.offset, token.end.offset);
+  let heading;
+  for (const [event, token] of events) {
+    const { type, start } = token;
+    if (type === "atxHeading" || type === "setextHeading") {
+      if (event === "enter") {
+        heading = { offset: start.offset, line: start.line };
+      } else {
+        if (heading.title) headings.push(heading);
+        heading = null;
+      }
+    } else if (heading && event === "enter") {
+      if (type === "atxHeadingSequence") heading.depth ??= slice(token).length;
+      if (type === "setextHeadingLineSequence")
+        heading.depth = slice(token).startsWith("=") ? 1 : 2;
+      if (type === "atxHeadingText" || type === "setextHeadingText")
+        heading.title = slice(token).trim();
+    }
+  }
+  return headings;
 }

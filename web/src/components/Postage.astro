@@ -3,21 +3,23 @@
 import { SITE } from "@/config";
 import IconWisteria from "@/assets/icons/IconWisteria.svg";
 import StampLandscape from "./StampLandscape.astro";
-import { seasonOf } from "@/utils/seasons";
+import { seasonOf, type Season } from "@/utils/seasons";
 import { toZoned, transitionName } from "@/utils/date";
 
-type Props = { id?: string; pubDatetime?: Date; timezone?: string };
-const { id, pubDatetime, timezone } = Astro.props;
+type Props = {
+  season?: Season;
+  id?: string;
+  pubDatetime?: Date;
+  timezone?: string;
+};
+const { id, pubDatetime, timezone, season = "spring" } = Astro.props;
 const variant = id ? parseInt(transitionName(id).slice(5), 36) : 0;
 const date = pubDatetime && toZoned(pubDatetime, timezone);
 ---
 
 <div class="postage" aria-hidden="true">
   <div class="stamp stamp-paper">
-    <StampLandscape
-      {variant}
-      season={date ? seasonOf(date.month()) : "spring"}
-    />
+    <StampLandscape {variant} season={date ? seasonOf(date.month()) : season} />
   </div>
   <div class="cancel">
     <svg

@@ -11,11 +11,12 @@ import { getPath } from "@/utils/getPath";
 
 import getUniqueTags from "@/utils/getUniqueTags";
 import { displayTag } from "@/utils/displayTag";
-import { toZoned } from "@/utils/date";
+import { toZoned, transitionName } from "@/utils/date";
 
 const posts = getSortedPosts(await getCollection("blog"));
 const topics = getUniqueTags(posts).slice(0, 4);
 const entries = posts.map(post => ({
+  id: transitionName(post.id),
   title: post.data.title,
   path: getPath(post.id, post.filePath),
   tags: (post.data.tags ?? []).map(displayTag),
@@ -95,7 +96,7 @@ const entries = posts.map(post => ({
 </dialog>
 
 <script>
-  type Entry = { title: string; tags: string[]; path: string; date: string };
+  import { catalog, type Entry } from "@/scripts/shelf";
   const dialog = document.querySelector<HTMLDialogElement>("#command-palette")!;
   const input = document.querySelector<HTMLInputElement>(
     "#command-palette-input"
@@ -232,7 +233,7 @@ const entries = posts.map(post => ({
       .replaceAll("＃", "#")
       .split(/\s+/)
       .filter(Boolean);
-    entries ??= JSON.parse(dialog.dataset.posts!) as Entry[];
+    entries ??= catalog();
     matches = terms.length
       ? entries.filter(item => {
           const title = item.title.toLowerCase();

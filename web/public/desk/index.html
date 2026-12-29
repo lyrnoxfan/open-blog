@@ -12,9 +12,12 @@
     <!-- 首屏同步主站昼夜偏好（localStorage 禁用时自动回落系统主题） -->
     <script>
       (function () {
-        var t = null;
+        var t = null,
+          season;
+        const seasons = ["spring", "summer", "autumn", "winter"];
         try {
           t = localStorage.getItem("theme");
+          season = localStorage.getItem("lake-season");
         } catch (e) {}
         if (t !== "light" && t !== "dark") {
           t = window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -22,6 +25,9 @@
             : "light";
         }
         document.documentElement.setAttribute("data-theme", t);
+        document.documentElement.dataset.season = seasons.includes(season)
+          ? season
+          : seasons[Math.floor(((new Date().getMonth() + 10) % 12) / 3)];
       })();
     </script>
     <style>
@@ -366,21 +372,22 @@
       .shelf-head {
         position: relative;
         isolation: isolate;
-        padding: clamp(24px, 4vw, 36px) 35% clamp(24px, 4vw, 36px) 0;
-        background: radial-gradient(
-          ellipse 27% 50% at 73% 50%,
-          var(--highlight),
-          transparent
-        );
+        padding: 2.5rem 40% 2.5rem 0;
+        min-height: 10rem;
       }
-      .shelf-head svg {
+      .shelf-scene {
         position: absolute;
-        right: 0;
-        bottom: 8%;
-        width: 44%;
-        max-height: 90%;
-        color: var(--blue);
         z-index: -1;
+        inset: 0 0 0 37%;
+        background: var(
+            --scene,
+            linear-gradient(115deg, var(--paper), var(--highlight))
+          )
+          var(--art-pos, 64%) center / cover;
+        mask-image:
+          linear-gradient(to right, transparent, black 52%),
+          linear-gradient(black 68%, transparent);
+        mask-composite: intersect;
       }
       .shelf-head h1 {
         display: flex;
@@ -553,13 +560,15 @@
         .shelf-head h1 {
           font-size: 1.7rem;
         }
-        .shelf-head svg {
-          position: static;
-          order: 1;
-          margin: 1.35rem 0 0 -24%;
-          width: 126%;
-          height: auto;
-          max-height: none;
+        .shelf-scene {
+          position: relative;
+          inset: auto;
+          width: 100%;
+          height: clamp(8rem, 21vh, 13rem);
+          border-radius: 0.4rem;
+          box-shadow: inset 0 0 0 1px #4236231c;
+          margin-bottom: 1.3rem;
+          mask-image: none;
         }
         .filter-row {
           display: block;
@@ -793,11 +802,6 @@
         .shelf-head {
           padding-right: 30%;
         }
-        .shelf-head svg {
-          width: 46%;
-          right: -8px;
-          bottom: 12%;
-        }
         .filter-row {
           display: block;
           margin-top: 12px;
@@ -888,14 +892,10 @@
         #view-list .back {
           padding-left: 0;
         }
-        .shelf-head svg {
-          width: 46%;
-          right: -6px;
-          bottom: 20%;
-        }
         .shelf-head {
-          padding-block: 24px;
-          padding-right: 37%;
+          padding-block: 1.9rem;
+          padding-right: 40%;
+          min-height: 8.5rem;
         }
         .statuspill {
           font-size: 12px;
@@ -987,6 +987,28 @@
         color: var(--muted2);
         margin-bottom: 16px;
         overflow-wrap: anywhere;
+      }
+      #audience {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--green-soft);
+        color: var(--green);
+        padding: 6px 9px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        font-size: inherit;
+        cursor: pointer;
+      }
+      #audience[data-shared] {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+      #audience:hover {
+        border-color: currentColor;
+      }
+      #audience:empty {
+        display: none;
       }
       .statusline {
         margin-left: auto;
@@ -1746,7 +1768,8 @@
           transition: none !important;
         }
       }
-      #decision {
+      #decision,
+      #outline {
         color: var(--text);
         background: var(--card);
         border: 1px solid var(--line);
@@ -1756,11 +1779,13 @@
         margin: auto;
         width: min(25rem, calc(100vw - 2rem));
       }
-      #decision::backdrop {
+      #decision::backdrop,
+      #outline::backdrop {
         background: #19172b77;
         backdrop-filter: blur(5px);
       }
-      #decision h2 {
+      #decision h2,
+      #outline h2 {
         margin: 0;
         font: 600 1.4rem var(--serif);
       }
@@ -1866,7 +1891,101 @@
       .workspace.previewing .preview h3 {
         font-family: var(--serif);
       }
+      #view-edit:not(.focus-mode) .markdown {
+        background: repeating-linear-gradient(
+            transparent 0 calc(1.9em - 1px),
+            color-mix(in srgb, var(--line) 52%, transparent) 0 1.9em
+          )
+          0 18px local;
+        background-clip: content-box;
+      }
+      #view-edit .pane-preview {
+        border-bottom-right-radius: 18px;
+        background-color: color-mix(in srgb, var(--mist) 42%, var(--card));
+      }
+      #show-outline {
+        border: none;
+        background: none;
+        font-size: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--blue);
+        padding: 0 5px;
+        min-height: 44px;
+      }
+      #outline {
+        width: min(30rem, 94vw);
+        padding: 0;
+        overflow: hidden;
+      }
+      #outline header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--line);
+        background:
+          linear-gradient(90deg, var(--card) 25%, transparent 88%),
+          var(--scene, none) center 57% / cover;
+      }
+      #outline header button {
+        width: 44px;
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        font: 24px var(--serif);
+        background: var(--card);
+        color: var(--text);
+      }
+      #sections {
+        padding: 0.65rem;
+        max-height: min(60dvh, 32rem);
+        overflow: auto;
+        overscroll-behavior: contain;
+        color: var(--muted2);
+        font-size: 0.94rem;
+      }
+      #sections p {
+        margin: 1rem 0.75rem;
+        line-height: 1.8;
+      }
+      #sections button {
+        display: flex;
+        align-items: baseline;
+        gap: 0.75rem;
+        width: 100%;
+        min-height: 46px;
+        padding: 0.75rem;
+        padding-left: calc(0.75rem + var(--indent) * 0.9rem);
+        text-align: left;
+        font: 500 1rem/1.5 var(--serif);
+        overflow-wrap: anywhere;
+        background: none;
+        border: none;
+        border-radius: 0.5rem;
+        color: var(--text);
+      }
+      #sections button:is(:hover, [aria-current]) {
+        background: var(--mist);
+        color: var(--blue-deep);
+      }
+      #sections small {
+        color: var(--muted2);
+        font: 0.78rem var(--mono);
+        flex-shrink: 0;
+      }
+      #sections small:last-child {
+        margin-left: auto;
+      }
     </style>
+    <!-- 插画和纸色不阻塞草稿读取，离线时沿用内联主题。 -->
+    <link
+      rel="stylesheet"
+      href="/desk/paper.css"
+      media="print"
+      onload="this.media = 'all'"
+    />
   </head>
   <body>
     <main>
@@ -1996,78 +2115,7 @@
         <div class="shelf">
           <div class="shelf-index">
             <section class="shelf-head" aria-labelledby="shelf-title">
-              <svg viewBox="0 0 400 152" fill="currentColor" aria-hidden="true">
-                <ellipse cx="245" cy="136" rx="118" ry="7" opacity=".09" />
-                <g
-                  transform="rotate(-6 221 112)"
-                  stroke="currentColor"
-                  stroke-width="1.7"
-                  stroke-linejoin="round"
-                >
-                  <path d="M145 102h133v27H145q-17-9 0-27" fill="var(--blue)" />
-                  <path
-                    d="M152 106h126q-6 8 0 19H152q-9-10 0-19"
-                    fill="var(--card)"
-                  />
-                  <path d="M180 110h88m-106 6h77m-29 5h60" opacity=".36" />
-                  <path
-                    d="M244 113l-3 26-7-6-6 5 3-25"
-                    fill="var(--pink)"
-                    stroke="none"
-                  />
-                  <path d="M151 79h130q13 13 0 24H151" fill="var(--mist)" />
-                  <path
-                    d="M151 82h125q9 10 0 18H151q7-9 0-18Z"
-                    fill="var(--card)"
-                  />
-                  <path d="M206 90h52m-95 5h55m-53-8h38" opacity=".45" />
-                </g>
-                <path
-                  d="M145 89C122 86 104 56 113 14c26 8 34 46 32 75M147 88q-37 8-65-37 46-6 65 37M100 99q17-17 39-5-24 19-39 5M312 105q9-21 43-23-11 25-43 23Z"
-                  opacity=".2"
-                />
-                <path
-                  d="M146 95q-3-33-26-67m25 66q-17-24-53-38m7 26q33-4 43 18m155 3q19-32 60-37"
-                  fill="none"
-                  stroke="currentColor"
-                  opacity=".48"
-                />
-                <path d="M272 92h24v9l10 9v19h-45v-19l11-9Z" />
-                <rect
-                  x="269"
-                  y="90"
-                  width="29"
-                  height="6"
-                  rx="2"
-                  stroke="var(--mist)"
-                />
-                <path d="M265 117h37v8h-37Z" fill="var(--mist)" />
-                <path
-                  d="M283 91Q297 21 361 8q1 11-11 25l10-2q-5 15-27 25l11 1q-31 25-61 34"
-                  fill="var(--card)"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                />
-                <path
-                  d="M284 91Q311 39 361 8l-11 25 10-2q-5 15-27 25l11 1q-31 25-61 34"
-                  opacity=".22"
-                />
-                <path
-                  d="M278 97q30-55 72-79"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  fill="none"
-                />
-                <path
-                  d="M181 36q-33-23-35-8-4 13 35 8m178 94q-4-15 18-13 0 11-18 13"
-                  fill="var(--pink)"
-                  opacity=".55"
-                />
-                <path
-                  d="M226 29q10 10 0 20-10-10 0-20m-5 20q-17 2-16-12 11-2 16 12m10 0q1-12 16-13-3 14-16 13"
-                  opacity=".62"
-                />
-              </svg>
+              <div class="shelf-scene" aria-hidden="true"></div>
               <h1 id="shelf-title">
                 我的书稿 <span class="ttitle-seal" aria-hidden="true">爱</span>
               </h1>
@@ -2297,7 +2345,33 @@
                 <circle cx="14" cy="17" r="2" /></svg
               >文章属性
             </button>
-            <span id="audience"></span>
+            <button
+              type="button"
+              id="audience"
+              aria-controls="formcard"
+              title="查看或更改访客范围"
+            ></button>
+            <button
+              id="show-outline"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="outline"
+              aria-label="原稿目次"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M8 5h13M8 12h13M8 19h13M3 5h.4M3 12h.4M3 19h.4" />
+              </svg>
+              目次
+            </button>
             <span class="wcountpill" id="wcount"></span>
             <div class="statusline">
               <span id="status" role="status" aria-live="polite"
@@ -2594,6 +2668,13 @@
       </div>
       <div id="commands" role="listbox" aria-label="插入格式" hidden></div>
     </main>
+    <dialog id="outline" aria-labelledby="outline-title">
+      <header>
+        <h2 id="outline-title">原稿目次</h2>
+        <form method="dialog"><button aria-label="关闭目次">×</button></form>
+      </header>
+      <div id="sections" aria-live="polite"></div>
+    </dialog>
     <dialog
       id="decision"
       aria-labelledby="decision-title"
@@ -2682,12 +2763,18 @@
         }
       }
       $("fold-meta").onclick = () => setMeta($("formcard").hidden);
+      $("audience").onclick = () => {
+        setFocusMode(false);
+        setMeta(true);
+        $("guesthide").focus();
+      };
       $("zen").onclick = () =>
         setFocusMode($("zen").getAttribute("aria-pressed") !== "true");
       document.addEventListener("keydown", e => {
         if (
           e.key === "Escape" &&
           !$("decision").open &&
+          !$("outline").open &&
           !e.isComposing &&
           !$("view-edit").classList.contains("hidden")
         ) {
@@ -2793,6 +2880,80 @@
       const bodyField = $("markdown"),
         menu = $("commands"),
         resultPane = $("preview");
+      // 用相同宽度、字体和折行策略测量段首的位置，不改动原稿或浏览器的撤销记录。
+      function jumpToHeading(offset) {
+        $("outline").close();
+        setPreview(false);
+        bodyField.focus({ preventScroll: true });
+        bodyField.setSelectionRange(offset, offset);
+        const measure = bodyField.cloneNode(false);
+        measure.removeAttribute("id");
+        measure.tabIndex = -1;
+        measure.style.cssText =
+          "position:fixed;visibility:hidden;height:0;min-height:0;overflow:hidden";
+        measure.style.width = bodyField.clientWidth + "px";
+        measure.value = bodyField.value.slice(0, offset);
+        bodyField.after(measure);
+        const style = getComputedStyle(measure);
+        const top =
+          measure.scrollHeight -
+          parseFloat(style.paddingBlockEnd) -
+          parseFloat(style.lineHeight);
+        measure.remove();
+        bodyField.scrollTop = Math.max(0, top - bodyField.clientHeight * 0.2);
+        bodyField.scrollIntoView({ block: "nearest" });
+      }
+      $("show-outline").onclick = async () => {
+        if (state.loading) return;
+        const pane = $("sections");
+        const modal = $("outline");
+        const source = bodyField.value;
+        const session = state.session;
+        pane.textContent = "正在整理目次…";
+        modal.showModal();
+        try {
+          const { outline } = await import("/vendor/editor/preview.js");
+          if (
+            !modal.open ||
+            session !== state.session ||
+            bodyField.value !== source
+          )
+            return;
+          const headings = outline(source);
+          pane.replaceChildren();
+          const current = headings.findLast(
+            h => h.offset <= bodyField.selectionStart
+          );
+          const minDepth = Math.min(6, ...headings.map(h => h.depth));
+          for (const h of headings) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.style.setProperty(
+              "--indent",
+              Math.min(h.depth - minDepth, 3)
+            );
+            const level = document.createElement("small");
+            level.textContent = "H" + h.depth;
+            const line = document.createElement("small");
+            line.textContent = "第 " + h.line + " 行";
+            button.append(level, h.title, line);
+            if (h === current) button.setAttribute("aria-current", "location");
+            button.onclick = () => jumpToHeading(h.offset);
+            pane.append(button);
+          }
+          if (!headings.length) {
+            const hint = document.createElement("p");
+            hint.textContent =
+              "还没有章节。用 H2 或 H3 写下小标题，就能从这里跳到对应段落。";
+            pane.append(hint);
+          }
+          pane
+            .querySelector("[aria-current]")
+            ?.scrollIntoView({ block: "center" });
+        } catch {
+          pane.textContent = "暂时无法生成目次，原稿可以继续编辑。";
+        }
+      };
       let slashAt = -1,
         selected = 0;
       const commands = Array.from(document.querySelectorAll("[data-md]"));
@@ -3014,6 +3175,10 @@
       }
       function updateAudience() {
         const box = $("guesthide");
+        $("audience").toggleAttribute(
+          "data-shared",
+          !box.checked || box.indeterminate
+        );
         $("audience").textContent = state.loading
           ? ""
           : ($("draft").checked ? "草稿" : "发布") +
@@ -3021,7 +3186,7 @@
             (box.indeterminate
               ? "访客范围待确认"
               : box.checked
-                ? "访客隐藏"
+                ? "仅主站"
                 : $("draft").checked
                   ? "发布后访客可见"
                   : "访客可见");
@@ -3241,6 +3406,16 @@
           Math.random().toString(36).slice(2));
       }
 
+      // 只在确实有未写入的内容时提醒，正常自动保存不阻止浏览器返回。
+      function warnUnsaved(event) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+      function guardDraft(unsafe) {
+        state.draftAtRisk = unsafe;
+        if (unsafe) window.addEventListener("beforeunload", warnUnsaved);
+        else window.removeEventListener("beforeunload", warnUnsaved);
+      }
       function autosave() {
         if (state.loading) return;
         try {
@@ -3263,12 +3438,14 @@
               ),
             })
           );
+          guardDraft(false);
           if (
             Date.now() >= state.statusUntil ||
             $("status").dataset.local === "pending"
           )
             status("已保存到本机 · 尚未提交");
         } catch {
+          guardDraft(true);
           status(
             "本机草稿保存失败：存储不可用或已满，请及时提交或导出 Markdown",
             true
@@ -3313,8 +3490,9 @@
             $("status").dataset.local = "pending";
             $("status").textContent = "正在保存到本机…";
           }
+          guardDraft(true);
           clearTimeout(timer);
-          timer = setTimeout(autosave, 500);
+          timer = setTimeout(flushAutosave, 500);
         });
       function lockEditor(on) {
         for (const id of fields) {
@@ -3341,11 +3519,24 @@
           else $(id).value = v[id] ?? "";
       }
       async function api(url, options = {}) {
-        const r = await fetch(url, {
-          ...options,
-          headers: { "X-Blog-Request": "1", ...(options.headers || {}) },
-        });
-        return readApi(r);
+        // 只给读取设置时限。提交后网络中断无法判断云端是否已写入，不自动重发。
+        const controller = new AbortController();
+        const timeout =
+          !options.method && setTimeout(() => controller.abort(), 15000);
+        try {
+          const r = await fetch(url, {
+            signal: controller.signal,
+            ...options,
+            headers: { "X-Blog-Request": "1", ...(options.headers || {}) },
+          });
+          return await readApi(r);
+        } catch (error) {
+          if (controller.signal.aborted)
+            throw Error("读取超时，请检查网络后重试");
+          throw error;
+        } finally {
+          clearTimeout(timeout);
+        }
       }
       let transferId = 0;
       function uploadFile(form, session) {
@@ -3534,7 +3725,10 @@
             state.hiddenLoaded ? "ok" : "err"
           );
         } catch (e) {
-          setPill(e.status === 401 ? e.message : "同步失败，请重新同步", "err");
+          setPill(
+            e.status === 401 ? e.message : "同步失败，请检查网络后重新同步",
+            "err"
+          );
         } finally {
           $("sync").disabled = false;
           $("sync-first")?.removeAttribute("disabled");
@@ -3747,6 +3941,7 @@
         return !!slug && (state.hidden || []).includes(slug);
       }
       function visibility(value, intent = null) {
+        state.audienceValue = value;
         state.visibilityIntent = intent;
         $("guesthide").checked = value === true;
         $("guesthide").indeterminate = value === null;
@@ -3769,14 +3964,30 @@
       $("guesthide").onchange = async () => {
         const box = $("guesthide");
         const previousIntent = state.visibilityIntent;
-        const previousUnknown = box.indeterminate;
+        const previous = state.audienceValue;
+        const previousUnknown = previous === null;
+        // 已有文章的开关立即写到仓库。确认前保持原值，避免自动保存意外扩大范围。
+        if (state.existing && !box.checked) {
+          const session = state.session;
+          visibility(previous, previousIntent);
+          const approved = await decide(
+            "允许访客阅读？",
+            "将立即提交《" +
+              state.slug +
+              "》的可见性变更。站点重新部署后，访客可阅读已发布的版本。草稿和当前未提交的修改不会一同发布。",
+            "允许访客阅读",
+            true
+          );
+          if (!approved || session !== state.session) return;
+          box.checked = false;
+        }
         visibility(box.checked, box.checked);
         if (!state.existing || !state.slug) {
           autosave();
           return;
         }
         if (state.saving || state.hiding) {
-          visibility(!box.checked, previousIntent);
+          visibility(previous, previousIntent);
           return;
         }
         state.hiding = true;
@@ -3949,7 +4160,8 @@
           else $(id).value = "";
         }
         $("pinned").checked = false;
-        visibility(false, false);
+        // 新文章默认只发到主站。恢复旧稿时由 applyLocalDraft 保留原选择。
+        visibility(true, true);
         $("date").value = toLocal(new Date());
         $("edittitle").textContent = "新文章";
         render("");
@@ -4075,6 +4287,7 @@
           }
           const dirty = snapshot() !== sent;
           clearAutosave();
+          guardDraft(false);
           removeDraft(oldKey);
           state.slug = slug;
           state.sha = result.sha;
@@ -4168,6 +4381,7 @@
           });
           if (session !== state.session) return;
           clearAutosave();
+          guardDraft(false);
           removeDraft(deletedKey);
           const deletedSlug = state.slug;
           state.articles = state.articles.filter(a => a.slug !== deletedSlug);
@@ -4350,7 +4564,37 @@
       $("imagebtn").onclick = () => $("image").click();
       $("videobtn").onclick = () => $("video").click();
       $("new").onclick = () => fresh();
-      $("back").onclick = showList;
+      $("back").onclick = async () => {
+        flushAutosave();
+        if (state.draftAtRisk) {
+          const leave = await decide(
+            "本机草稿未保存",
+            "离开后可能丢失本次修改。可以先导出 Markdown 或提交到仓库。",
+            "仍然离开",
+            true
+          );
+          if (!leave) return;
+          guardDraft(false);
+        }
+        showList();
+      };
+      document.addEventListener("keydown", event => {
+        if (
+          !(event.ctrlKey || event.metaKey) ||
+          event.key.toLowerCase() !== "s" ||
+          event.altKey ||
+          event.shiftKey ||
+          event.isComposing ||
+          $("decision").open ||
+          $("view-edit").classList.contains("hidden")
+        )
+          return;
+        event.preventDefault();
+        if (state.loading || state.saving || state.hiding) return;
+        clearAutosave();
+        state.statusUntil = 0;
+        autosave();
+      });
       $("sync").onclick = list;
       $("search").oninput = draw;
       $("sort").onchange = draw;

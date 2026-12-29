@@ -89,6 +89,7 @@ const speculationRules = {
 
 <!doctype html>
 <html
+  data-edition={process.env.GUEST_BUILD === "1" ? "guest" : "main"}
   dir={SITE.dir}
   lang=`${SITE.lang ?? "en"}`
   class:list={{ "scroll-smooth": scrollSmooth }}
@@ -264,7 +265,7 @@ const speculationRules = {
   <body>
     <slot />
     {showDock && <div aria-hidden="true" class="dock-spacer"></div>}
-    {showDock && <Dock {hasToc} />}
+    {showDock && <Dock {hasToc} isPost={!!pubDatetime} />}
     {hasPosts && <CommandPalette />}
     <script>
       import "@/scripts/theme";

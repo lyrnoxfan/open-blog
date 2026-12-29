@@ -770,3 +770,123 @@ test("mobile loads the GFM preview on demand and leaves raw HTML inert", async t
   assert.equal(await preview.locator("script, a[href]").count(), 0);
   assert.deepEqual(errors, []);
 });
+
+test("a new manuscript starts private, Ctrl+S saves locally and the audience shortcut reveals the choice", async t => {
+  const requests = [];
+  const { page } = await setup(t, route => {
+    if (route.request().method() === "PUT") requests.push(route.request().url());
+  });
+  await page.click("#new");
+  assert.ok(await page.isChecked("#draft"));
+  assert.ok(await page.isChecked("#guesthide"));
+  assert.match(await page.innerText("#audience"), /仅主站/);
+  await page.fill("#markdown", "local only");
+  await page.keyboard.press("Control+s");
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("blog-draft:new")));
+  assert.equal(draft.markdown, "local only");
+  assert.equal(draft.guesthide, true);
+  await page.click("#audience");
+  assert.ok(await page.isVisible("#guesthide"));
+  assert.equal(await page.evaluate(() => document.activeElement.id), "guesthide");
+  await page.uncheck("#guesthide");
+  assert.match(await page.innerText("#audience"), /访客可见/);
+  assert.deepEqual(requests, []);
+});
+
+test("changing an existing private article to guest-visible requires explicit confirmation", async t => {
+  const writes = [];
+  const { page } = await setup(t, async (route, u) => {
+    if (u.pathname !== "/api/admin/guest-hidden") return;
+    if (route.request().method() === "PUT") writes.push(route.request().postDataJSON());
+    await json(route, { hidden: writes.length ? [] : ["post-a"] });
+    return true;
+  });
+  await page.click("#sync");
+  await page.waitForFunction(() => document.querySelector("#syncpill").textContent.includes("全部已同步"));
+  await open(page, "Post A", "A OLD BODY");
+  await page.click("#audience");
+  assert.ok(await page.isChecked("#guesthide"));
+  await page.click("#guesthide");
+  await page.click("#decline");
+  assert.ok(await page.isChecked("#guesthide"));
+  assert.deepEqual(writes, []);
+  await page.click("#guesthide");
+  await page.click("#approve");
+  await page.waitForFunction(() => document.querySelector("#status").textContent.includes("已对访客显示"));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].hidden, false);
+});
+
+test("an unwritable draft survives a cancelled return to the manuscript list", async t => {
+  const { page } = await setup(t, null, { storage: "quota" });
+  await page.click("#new");
+  await page.fill("#markdown", "keep these words");
+  await page.click("#back");
+  await page.click("#decline");
+  assert.equal(await page.inputValue("#markdown"), "keep these words");
+  assert.ok(await page.isVisible("#view-edit"));
+  await page.click("#back");
+  await page.click("#approve");
+  await page.locator("#view-list").waitFor();
+});
+
+test("outline jumps to real headings on mobile without changing the draft or undo history", async t => {
+  const { page, errors } = await setup(t);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.click("#new");
+  const body = page.locator("#markdown");
+  const source =
+    "序章\n===\n\n~~~md\n## 示例标题\n~~~\n\n" +
+    "一行文字。\n".repeat(90) +
+    "## 归舟\n\n### 小记\n\n" +
+    "另一行。\n".repeat(45);
+  await body.fill(source);
+  await body.press("End");
+  await page.keyboard.type("!");
+  await page.click("#show-outline");
+  await page.waitForSelector("#sections button");
+  assert.equal(await page.locator("#sections button").count(), 3);
+  assert.doesNotMatch(await page.innerText("#sections"), /示例标题/);
+  await page.locator("#sections button").filter({ hasText: "归舟" }).click();
+  const caret = await body.evaluate(el => [
+    el.selectionStart,
+    el.selectionEnd,
+    el.scrollTop,
+    el.scrollHeight,
+  ]);
+  assert.deepEqual(caret.slice(0, 2), [
+    source.indexOf("## 归舟"),
+    source.indexOf("## 归舟"),
+  ]);
+  assert.ok(caret[2] > caret[3] * 0.4 && caret[2] < caret[3] * 0.78);
+  assert.equal(await body.inputValue(), source + "!");
+  await body.press("Control+z");
+  assert.equal(await body.inputValue(), source);
+  await page.click("#zen");
+  await page.click("#show-outline");
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isHidden("#outline"));
+  assert.equal(await page.getAttribute("#zen", "aria-pressed"), "true");
+  assert.deepEqual(errors, []);
+});
+
+test("stalled list reads unlock sync and leave cached manuscripts usable", async t => {
+  let stalled = false;
+  const { page } = await setup(t, (_route, u) => {
+    if (u.pathname === "/api/admin/articles" && !u.search && !stalled) {
+      stalled = true;
+      return true;
+    }
+  });
+  await page.clock.install();
+  await page.click("#sync");
+  await page.clock.fastForward(16000);
+  await page.locator("#syncpill.err").waitFor({ timeout: 3000 });
+  assert.ok(await page.isEnabled("#sync"));
+  assert.ok(await page.getByRole("button", { name: /Post A/ }).isVisible());
+  await page.click("#sync");
+  await page
+    .locator("#syncpill")
+    .filter({ hasText: "全部已同步" })
+    .waitFor({ timeout: 3000 });
+});

@@ -1,0 +1,477 @@
+---
+import { sceneThumbnail } from "@/utils/landscapes";
+import { seasons } from "@/utils/seasons";
+import IconShuffle from "@/assets/icons/IconShuffle.svg";
+import IconBook from "@/assets/icons/IconBook.svg";
+import IconBookmark from "@/assets/icons/IconBookmark.svg";
+
+const scenes = await Promise.all(
+  seasons.map(async ({ id }) => ({ id, ...(await sceneThumbnail(id)) }))
+);
+---
+
+<dialog id="reading-shelf" aria-labelledby="shelf-title">
+  <section class="panel">
+    <header>
+      {scenes.map(({ id, day, night }) => (
+        <div
+          class="view"
+          data-view={id}
+          style={{ "--day": day, "--night": night }}
+        ></div>
+      ))}
+      <button type="button" class="close" aria-label="关闭书签" autofocus>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          width="19"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <path d="M5 5l14 14M5 19 19 5" />
+        </svg>
+      </button>
+      <p lang="en">Reading room</p>
+      <h2 id="shelf-title">我的书房</h2>
+    </header>
+    <div class="tabs" role="group" aria-label="选择书单">
+      <button type="button" data-list="marks">
+        书签 <span></span>
+      </button>
+      <button type="button" data-list="progress">
+        接着读 <span></span>
+      </button>
+    </div>
+    <div class="scroll">
+      <ul></ul>
+      <div class="empty">
+        <IconBookmark class="size-8" aria-hidden="true" />
+        <p></p>
+        <a href="/posts/">翻阅文集 →</a>
+      </div>
+    </div>
+    <template>
+      <li>
+        <a class="item">
+          <i aria-hidden="true"></i>
+          <div>
+            <h3></h3>
+            <small></small>
+            <progress max="1" aria-label="上次阅读位置"></progress>
+          </div>
+        </a>
+        <button type="button" class="remove">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            width="17"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="M5 5l14 14M5 19 19 5" />
+          </svg>
+        </button>
+      </li>
+    </template>
+    <footer>
+      <p role="status">书签与进度仅保存在当前标签页</p>
+      <nav aria-label="书房快捷入口">
+        <a href="/archives/">
+          <IconBook class="size-4" aria-hidden="true" />
+          书目
+        </a>
+        <a href="/random/">
+          <IconShuffle class="size-4" aria-hidden="true" />
+          随读
+        </a>
+        <a href="/__logout">退出登录</a>
+      </nav>
+    </footer>
+  </section>
+</dialog>
+
+<script>
+  import { catalog, readShelf, writeShelf, type Shelf } from "@/scripts/shelf";
+
+  const open = document.querySelector<HTMLButtonElement>("#shelf-open")!;
+  const dialog = document.querySelector<HTMLDialogElement>("#reading-shelf")!;
+  const list = dialog.querySelector("ul")!;
+  const empty = dialog.querySelector<HTMLElement>(".empty")!;
+  const info = dialog.querySelector("footer p")!;
+  const template = dialog.querySelector("template")!;
+  const mark = document.querySelector<HTMLButtonElement>("#mark-post");
+  const quickMark = document.querySelector<HTMLButtonElement>("#dock-mark");
+  const article = document.getElementById("article")?.dataset.bookmark;
+  const tabs = [...dialog.querySelectorAll<HTMLButtonElement>("[data-list]")];
+  const message = "浏览器未能保存更改，请检查站点存储权限";
+  let view: keyof Shelf = "marks";
+
+  function syncMark() {
+    if (!mark || !article) return;
+    const marked = readShelf().marks.includes(article);
+    if (!marked && mark.getAttribute("aria-pressed") === "true")
+      document.getElementById("mark-status")!.textContent = "";
+    mark.setAttribute("aria-pressed", String(marked));
+    mark.querySelector("span")!.textContent = marked ? "已收藏" : "书签";
+    quickMark?.setAttribute("aria-pressed", String(marked));
+    if (quickMark)
+      quickMark.querySelector("span")!.textContent = marked ? "已收藏" : "书签";
+    open.toggleAttribute("data-marked", marked);
+  }
+
+  if (mark && article) {
+    mark.hidden = false;
+    const toggleMark = (quick = false) => {
+      const shelf = readShelf();
+      const saved = shelf.marks.includes(article);
+      shelf.marks = saved
+        ? shelf.marks.filter(id => id !== article)
+        : [article, ...shelf.marks];
+      const ok = writeShelf(shelf);
+      // 从文中切换书签，提示跟随底栏，避免页眉增高触发滚动锚定。
+      const status = document.getElementById(
+        quick ? "dock-hint" : "mark-status"
+      )!;
+      status.textContent = ok
+        ? saved
+          ? quick
+            ? "已移除书签"
+            : ""
+          : "已加入页顶书签，仅此标签页可见。"
+        : message;
+      syncMark();
+    };
+    mark.onclick = () => {
+      toggleMark();
+    };
+    if (quickMark) {
+      let hintTimer: number;
+      quickMark.onclick = () => {
+        toggleMark(true);
+        clearTimeout(hintTimer);
+        hintTimer = window.setTimeout(() => {
+          document.getElementById("dock-hint")!.textContent = "";
+        }, 2400);
+      };
+    }
+    syncMark();
+    window.addEventListener("pageshow", syncMark);
+  }
+
+  function render(preferred?: keyof Shelf) {
+    const shelf = readShelf();
+    const entries = new Map(catalog().map(item => [item.id, item]));
+    const progress = new Map(shelf.progress);
+    const keys = {
+      marks: shelf.marks.filter(id => entries.has(id)),
+      progress: [...progress.keys()].filter(id => entries.has(id)),
+    };
+    view = preferred ?? (keys.progress.length ? "progress" : "marks");
+    for (const tab of tabs) {
+      const name = tab.dataset.list as keyof Shelf;
+      tab.setAttribute("aria-pressed", String(name === view));
+      tab.querySelector("span")!.textContent = String(keys[name].length);
+    }
+    empty.hidden = keys[view].length > 0;
+    empty.querySelector("p")!.textContent =
+      view === "marks"
+        ? "在文章标题下轻点「书签」，就能把想读的文章留在这里。"
+        : "长文读到一半离开时，会在这里记下读到的位置。";
+    list.replaceChildren();
+    keys[view].forEach((id, index) => {
+      const item = entries.get(id)!;
+      const saved = progress.get(id);
+      const row = template.content.firstElementChild!.cloneNode(
+        true
+      ) as HTMLLIElement;
+      row.querySelector("a")!.href =
+        item.path + (view === "progress" ? "#reading-resume" : "");
+      row.querySelector("h3")!.textContent = item.title;
+      row.querySelector("i")!.textContent = String(index + 1).padStart(2, "0");
+      row.querySelector("small")!.textContent =
+        item.date.replaceAll("-", ".") +
+        (saved ? "　·　读至 " + Math.round(saved * 100) + "%" : "");
+      const bar = row.querySelector("progress")!;
+      if (saved) bar.value = saved;
+      else bar.remove();
+      const remove = row.querySelector("button")!;
+      remove.setAttribute(
+        "aria-label",
+        (view === "marks" ? "移除书签" : "清除进度") + "：" + item.title
+      );
+      remove.onclick = () => {
+        const next = readShelf();
+        if (view === "marks") next.marks = next.marks.filter(key => key !== id);
+        else next.progress = next.progress.filter(([key]) => key !== id);
+        if (!writeShelf(next)) {
+          info.textContent = message;
+          return;
+        }
+        syncMark();
+        document.dispatchEvent(new Event("shelf-change"));
+        render(view);
+        const remaining = list.querySelectorAll("button");
+        (
+          remaining[index] ??
+          remaining[remaining.length - 1] ??
+          tabs.find(t => t.dataset.list === view)
+        )?.focus();
+      };
+      list.append(row);
+    });
+  }
+  for (const tab of tabs)
+    tab.onclick = () => {
+      render(tab.dataset.list as keyof Shelf);
+      list.parentElement!.scrollTop = 0;
+    };
+  open.hidden = false;
+  open.onclick = () => {
+    render();
+    dialog.showModal();
+    list.parentElement!.scrollTop = 0;
+  };
+  dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () =>
+    dialog.close();
+  dialog.onclick = e => {
+    if (
+      e.target === dialog ||
+      (e.target instanceof Element && e.target.closest("a"))
+    )
+      dialog.close();
+  };
+</script>
+<style>
+  :global(html:has(#reading-shelf[open])) {
+    overflow: hidden;
+  }
+  dialog {
+    --pad: clamp(1.25rem, 6vw, 2rem);
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    width: min(100%, 27rem);
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  dialog::backdrop {
+    background: rgb(17 16 32 / 0.4);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog[open] {
+      animation: enter 0.24s var(--ease-out);
+    }
+    @keyframes enter {
+      from {
+        transform: translateX(100%);
+      }
+    }
+  }
+  .panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    flex: none;
+    position: relative;
+    padding: clamp(2rem, 8vh, 5rem) var(--pad) 1.45rem;
+    isolation: isolate;
+  }
+  .view {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(
+        90deg,
+        var(--paper) 2%,
+        color-mix(in srgb, var(--paper) 80%, transparent) 24%,
+        transparent 75%
+      ),
+      var(--art, var(--day)) 82% center / cover;
+  }
+  :global(html[data-theme="dark"]) .view {
+    --art: var(--night);
+  }
+  :global([data-season="spring"]) [data-view="spring"],
+  :global([data-season="summer"]) [data-view="summer"],
+  :global([data-season="autumn"]) [data-view="autumn"],
+  :global([data-season="winter"]) [data-view="winter"],
+  :global(html:not([data-season])) [data-view="spring"] {
+    display: block;
+  }
+  .close,
+  .remove {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-soft);
+    border-radius: 50%;
+  }
+  .close {
+    position: absolute;
+    right: 1rem;
+    top: 1rem;
+    background: var(--paper);
+  }
+  header p {
+    font: 0.75rem var(--ff-editorial);
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--wisteria);
+  }
+  h2 {
+    font: 600 2rem/1.5 var(--ff-serif);
+    margin-top: 0.4rem;
+    letter-spacing: 0.13em;
+  }
+  .tabs,
+  footer,
+  .scroll {
+    margin: 0 var(--pad);
+  }
+  .tabs,
+  li,
+  .item,
+  nav,
+  nav a {
+    display: flex;
+    align-items: center;
+  }
+  .tabs {
+    gap: 1.6rem;
+    border-bottom: 1px solid var(--rule-strong);
+  }
+  .tabs button {
+    padding: 1.1rem 0.1rem;
+    color: var(--ink-soft);
+    letter-spacing: 0.06em;
+  }
+  .tabs button[aria-pressed="true"] {
+    color: var(--wisteria);
+    font-weight: 600;
+    box-shadow: inset 0 -2px currentColor;
+  }
+  .tabs span {
+    font: 1rem var(--ff-editorial);
+  }
+  .scroll {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 0 var(--pad);
+  }
+  li {
+    border-bottom: 1px solid var(--rule);
+    gap: 0.5rem;
+  }
+  .item {
+    flex: 1;
+    min-width: 0;
+    gap: 1.1rem;
+    padding: 1.25rem 0;
+  }
+  i {
+    align-self: flex-start;
+    width: 2rem;
+    height: 3.2rem;
+    flex: none;
+    padding-top: 0.65rem;
+    text-align: center;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+    background: var(--wisteria-soft);
+    color: var(--wisteria-deep);
+    font: 1rem var(--ff-editorial);
+  }
+  .item div {
+    min-width: 0;
+    flex: 1;
+  }
+  h3 {
+    font: 600 1.06rem/1.6 var(--ff-serif);
+    overflow-wrap: anywhere;
+  }
+  small,
+  footer p {
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+  progress {
+    display: block;
+    width: 100%;
+    height: 4px;
+    margin: 6px 0;
+    accent-color: var(--wisteria);
+  }
+  .empty:not([hidden]) {
+    display: grid;
+    gap: 1rem;
+    place-items: center;
+    max-width: 15rem;
+    margin: clamp(2rem, 10vh, 7rem) auto;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 0.93rem;
+  }
+  .empty a,
+  a:hover,
+  .close:hover,
+  .remove:hover {
+    color: var(--wisteria);
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .remove:hover,
+  .close:hover {
+    background: var(--wisteria-mist);
+  }
+  footer {
+    border-top: 1px solid var(--rule);
+    padding: 1rem 0 calc(0.6rem + var(--safe-bottom));
+  }
+  nav {
+    margin-top: 0.3rem;
+    gap: 1.4rem;
+    color: var(--wisteria);
+  }
+  nav a {
+    gap: 0.35rem;
+    min-height: 44px;
+    font-size: 0.9rem;
+  }
+  nav a:last-child {
+    margin-left: auto;
+    color: var(--ink-soft);
+  }
+  @media (height<540px) {
+    header {
+      padding-block: 1rem;
+    }
+    header p,
+    footer p {
+      display: none;
+    }
+    h2 {
+      font-size: 1.3rem;
+    }
+    .close {
+      top: 0.5rem;
+    }
+    .tabs button {
+      padding-block: 0.5rem;
+    }
+    footer {
+      padding: 0;
+    }
+  }
+</style>

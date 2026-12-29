@@ -8,6 +8,7 @@
 <p id="reading-section" class="reading-section" aria-hidden="true"></p>
 
 <script>
+  import { readShelf, savePosition } from "@/scripts/shelf";
   // 首屏与 astro:page-load 可能都会触发初始化：每次先撤掉上一轮的监听，避免重复绑定
   let controller: AbortController | null = null;
 
@@ -25,48 +26,46 @@
     const headings = Array.from(
       article.querySelectorAll<HTMLHeadingElement>("h2, h3")
     );
+    const dock = document.getElementById("app-dock");
     const resume = document.getElementById("reading-resume");
-    // 只在当前标签页记录正文中的相对位置，不存标题、路径和原文。
-    const key = "blog-position:" + article.dataset.bookmark;
-    try {
-      const saved = Number(sessionStorage.getItem(key));
-      if (
-        resume &&
-        saved > 0 &&
-        saved < 1 &&
-        !location.hash &&
-        window.scrollY < 10
-      ) {
-        resume.hidden = false;
-        resume.textContent = "接着读 · " + Math.round(saved * 100) + "%";
-        resume.addEventListener(
-          "click",
-          () => {
-            resume.hidden = true;
-            const { top, height } = article.getBoundingClientRect();
-            article.focus({ preventScroll: true });
-            window.scrollTo({
-              top: window.scrollY + top + height * saved,
-              behavior: "instant",
-            });
-          },
-          { signal }
+    const id = article.dataset.bookmark!;
+    const jump = (saved: number) => {
+      if (resume) resume.hidden = true;
+      const { top, height } = article.getBoundingClientRect();
+      article.focus({ preventScroll: true });
+      window.scrollTo({
+        top: window.scrollY + top + height * saved,
+        behavior: "instant",
+      });
+    };
+    const sync = () => {
+      if (!resume) return;
+      const saved = new Map(readShelf().progress).get(id);
+      resume.hidden = !saved || !!location.hash || window.scrollY >= 10;
+      if (!saved) return;
+      if (location.hash === "#reading-resume") {
+        history.replaceState(
+          history.state,
+          "",
+          location.pathname + location.search
         );
+        jump(saved);
+      } else {
+        resume.textContent = "接着读 · " + Math.round(saved * 100) + "%";
+        resume.onclick = () => jump(saved);
       }
-    } catch {
-      /* 无存储权限时不显示续读 */
-    }
+    };
+    window.addEventListener("pageshow", sync, { signal });
+    window.addEventListener("hashchange", sync, { signal });
+    document.addEventListener("shelf-change", sync, { signal });
+    sync();
 
     const save = () => {
       const { top, bottom, height } = article.getBoundingClientRect();
       if (top >= 0) return;
-      try {
-        if (bottom <= innerHeight + 1) sessionStorage.removeItem(key);
-        else if (height >= 2 * innerHeight && -top >= 80)
-          sessionStorage.setItem(key, String(-top / height));
-      } catch {
-        /* 存储可选 */
-      }
+      if (bottom <= innerHeight + 1) savePosition(id, 0);
+      else if (height >= 2 * innerHeight && -top >= 80)
+        savePosition(id, -top / height);
     };
     window.addEventListener("pagehide", save, { signal });
     document.addEventListener(
@@ -86,6 +85,17 @@
       // 以视口下沿已到达的正文比例计数，忽略相关推荐、前后篇和动态加载的留言。
       const { top, height, bottom } = article.getBoundingClientRect();
       const winHeight = window.innerHeight;
+      // 键盘操作或调整字号的过程中固定当前工具，避免重排让焦点丢失。
+      if (
+        dock &&
+        !dock.querySelector(':focus-visible, [aria-expanded="true"]')
+      ) {
+        const reading = top < -32 && bottom > winHeight * 0.2;
+        if (reading !== dock.hasAttribute("data-reading")) {
+          dock.toggleAttribute("data-reading", reading);
+          dock.setAttribute("aria-label", reading ? "阅读工具" : "主导航");
+        }
+      }
       const progress =
         bottom <= winHeight + 1
           ? 1

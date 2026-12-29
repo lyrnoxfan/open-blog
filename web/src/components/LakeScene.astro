@@ -1,4 +1,5 @@
 ---
+import LakeSketch from "./LakeSketch.astro";
 import { landscapes } from "@/utils/landscapes";
 import { seasons, seasonOf } from "@/utils/seasons";
 
@@ -21,6 +22,7 @@ const { cover = false, still = false } = Astro.props;
 
 <div class:list={["lake", { cover }]} aria-hidden="true">
   <div class="panorama">
+    <LakeSketch />
     <!-- 静态页面只请求当前画幅，避免同时下载其它季节或错误的系统主题。 -->
     <img
       class="landscape"
@@ -44,6 +46,14 @@ const { cover = false, still = false } = Astro.props;
         const root = document.documentElement;
         const small = matchMedia("(width < 720px)");
         let choice = "auto";
+        image.onload = () => {
+          image.removeAttribute("data-pending");
+        };
+        const retry = () => {
+          if (image.complete && !image.naturalWidth)
+            image.src = image.getAttribute("src");
+        };
+        window.addEventListener("online", retry);
         const paint = () => {
           const current = months[new Date().getMonth()];
           const id = choice === "auto" ? current : choice;
@@ -52,7 +62,10 @@ const { cover = false, still = false } = Astro.props;
           const url = dark
             ? (small.matches && art.compact) || art.dark
             : art.light;
-          if (image.getAttribute("src") !== url) image.src = url;
+          if (image.getAttribute("src") !== url) {
+            image.setAttribute("data-pending", "");
+            image.src = url;
+          }
           root.dataset.season = id;
           root.dataset.seasonChoice = choice;
           const theme = document.querySelector('meta[name="theme-color"]');
@@ -127,10 +140,18 @@ const { cover = false, still = false } = Astro.props;
     mask-composite: intersect;
     opacity: 0.85;
   }
+  .panorama :global(.lake-sketch) {
+    position: absolute;
+    inset: 0;
+  }
+  .landscape[data-pending] {
+    opacity: 0;
+  }
   .landscape:not([src]) {
     display: none;
   }
   .landscape {
+    position: relative;
     width: 100%;
     height: 100%;
     object-fit: cover;

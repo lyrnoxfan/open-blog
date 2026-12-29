@@ -1,5 +1,6 @@
 ---
-import "@pagefind/default-ui/css/ui.css";
+import IconSearch from "@/assets/icons/IconSearch.svg";
+import "@/styles/search.css";
 import { getCollection } from "astro:content";
 import getSortedPosts from "@/utils/getSortedPosts";
 import { toZoned, transitionName } from "@/utils/date";
@@ -30,7 +31,38 @@ const backUrl = SITE.showBackButton ? Astro.url.pathname : "/";
   >
     {hasArticles ? (
       <>
-        <div id="pagefind-search" data-backurl={backUrl} />
+        <div id="pagefind-search" data-backurl={backUrl}>
+          <form role="search">
+            <IconSearch class="size-5 text-wisteria" aria-hidden="true" />
+            <input
+              type="search"
+              autocomplete="off"
+              name="q"
+              class="pagefind-ui__search-input"
+              aria-label="搜索文章"
+              placeholder="输入关键词…"
+            />
+            <button type="button" class="pagefind-ui__search-clear" hidden>
+              清除
+            </button>
+          </form>
+          <div class="search-scope" role="group" aria-label="搜索范围">
+            <button type="button" data-scope="full" aria-pressed="true">
+              全文
+            </button>
+            <button type="button" data-scope="catalog" aria-pressed="false">
+              标题与类目
+            </button>
+          </div>
+          <div class="pagefind-ui__message" role="status"></div>
+          <button type="button" id="search-retry" hidden>
+            重试全文搜索
+          </button>
+          <ol class="pagefind-ui__results"></ol>
+          <button type="button" id="search-more" hidden>
+            再看些
+          </button>
+        </div>
         <section
           id="recent-searches"
           class="mt-6"
@@ -92,157 +124,13 @@ const backUrl = SITE.showBackButton ? Astro.url.pathname : "/";
 </Layout>
 
 <script>
-  function initSearch() {
-    const pageFindSearch: HTMLElement | null =
-      document.querySelector("#pagefind-search");
-
-    if (!pageFindSearch) return;
-
-    const params = new URLSearchParams(window.location.search);
-    const backUrl = pageFindSearch.dataset.backurl || location.pathname;
-
-    function rememberSearch(term: string) {
-      if (term.trim()) params.set("q", term);
-      else params.delete("q");
-      const query = params.size ? `?${params}` : "";
-      history.replaceState(history.state, "", location.pathname + query);
-      try {
-        sessionStorage.setItem("backUrl", backUrl + query);
-      } catch {
-        // 搜索不依赖浏览器存储。
-      }
-    }
-
-    const onIdle = window.requestIdleCallback || (cb => setTimeout(cb, 1));
-
-    onIdle(async () => {
-      // @ts-expect-error — Missing types for @pagefind/default-ui package.
-      const { PagefindUI } = await import("@pagefind/default-ui");
-
-      // Display warning inn dev mode
-      if (import.meta.env.DEV) {
-        pageFindSearch.innerHTML = `
-            <div class="mb-4 space-y-3 rounded-2xl border border-rule bg-surface p-4 text-sm">
-              <p><strong>开发模式提示：</strong>需要先构建一次项目，才能在开发时看到搜索结果。</p>
-              <code class="block rounded bg-paper-deep px-2 py-1">pnpm run build</code>
-            </div>
-          `;
-      }
-
-      // Init pagefind ui
-      const search = new PagefindUI({
-        element: "#pagefind-search",
-        showImages: false,
-        showSubResults: true,
-        translations: {
-          placeholder: "搜索标题或正文…",
-          clear_search: "清除",
-          load_more: "再看些",
-          search_label: "寻章",
-          zero_results: "未寻得与「[SEARCH_TERM]」相关的篇章",
-          many_results: "寻得 [COUNT] 篇与「[SEARCH_TERM]」相关",
-          one_result: "寻得 1 篇与「[SEARCH_TERM]」相关",
-          searching: "正在寻找「[SEARCH_TERM]」…",
-        },
-        processTerm(term: string) {
-          rememberSearch(term);
-          return term;
-        },
-      });
-
-      // 仅在点开搜索结果时记住关键词，留在当前标签页，不保存输入过程。
-      const recent = document.querySelector<HTMLElement>("#recent-searches");
-      if (recent) {
-        const key = "blog-search-" + recent.dataset.mode;
-        const list = recent.querySelector("ul")!;
-        const load = (): string[] => {
-          try {
-            const values = JSON.parse(sessionStorage.getItem(key) ?? "[]");
-            return Array.isArray(values)
-              ? values
-                  .filter(t => typeof t === "string" && t.length <= 72)
-                  .slice(0, 5)
-              : [];
-          } catch {
-            return [];
-          }
-        };
-        const draw = () => {
-          list.replaceChildren();
-          const terms = load();
-          recent.hidden = !terms.length;
-          for (const term of terms) {
-            const item = document.createElement("li");
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "past-term";
-            button.textContent = term;
-            button.addEventListener("click", () => {
-              search.triggerSearch(term);
-              pageFindSearch.querySelector("input")?.focus();
-            });
-            item.append(button);
-            list.append(item);
-          }
-        };
-        pageFindSearch.addEventListener("click", e => {
-          if (
-            !(e.target instanceof Element) ||
-            !e.target.closest(".pagefind-ui__result a")
-          )
-            return;
-          const term = params.get("q")?.trim();
-          if (!term || term.length > 72) return;
-          try {
-            sessionStorage.setItem(
-              key,
-              JSON.stringify(
-                [term, ...load().filter(t => t !== term)].slice(0, 5)
-              )
-            );
-          } catch {}
-          draw();
-        });
-        recent.querySelector("button")?.addEventListener("click", () => {
-          try {
-            sessionStorage.removeItem(key);
-          } catch {}
-          draw();
-          pageFindSearch.querySelector("input")?.focus();
-        });
-        draw();
-      }
-
-      // If search param exists (eg: search?q=astro), trigger search
-      const query = params.get("q");
-      if (query) {
-        search.triggerSearch(query);
-      }
-
-      // Reset search param if search input is cleared
-      const searchInput = pageFindSearch.querySelector<HTMLInputElement>(
-        ".pagefind-ui__search-input"
-      );
-      // Pagefind 只给输入框 title，没有可见/可访问标签（axe: label-title-only）
-      searchInput?.setAttribute("aria-label", "搜索文章");
-      searchInput?.addEventListener("input", () => {
-        if (!searchInput.value.trim()) rememberSearch("");
-      });
-      pageFindSearch
-        .querySelector(".pagefind-ui__search-clear")
-        ?.addEventListener("click", () => rememberSearch(""));
-    });
+  import { initSearch } from "@/scripts/search";
+  function setup() {
+    const root = document.getElementById("pagefind-search");
+    if (root) initSearch(root);
   }
-
-  document.addEventListener("astro:after-swap", () => {
-    const pagefindSearch = document.querySelector("#pagefind-search");
-
-    // if pagefind search form already exists, don't initialize search component
-    if (pagefindSearch && pagefindSearch.querySelector("form")) return;
-
-    initSearch();
-  });
-  initSearch();
+  document.addEventListener("astro:after-swap", setup);
+  setup();
 </script>
 
 <style>

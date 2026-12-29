@@ -189,7 +189,21 @@
   }
 
   function saveReadingPrefs() {
+    // 从文中调字号或行距时，尽量将当前段落留在原位。
+    const article = document.getElementById("article");
+    const anchor =
+      article && article.getBoundingClientRect().top < 0
+        ? Array.from(article.children).find(
+            child => child.getBoundingClientRect().bottom > innerHeight * 0.25
+          )
+        : null;
+    const top = anchor?.getBoundingClientRect().top;
     applyReadingPrefs();
+    if (anchor && top !== undefined)
+      window.scrollBy({
+        top: anchor.getBoundingClientRect().top - top,
+        behavior: "instant",
+      });
     try {
       localStorage.setItem("blog-reading", JSON.stringify(prefs));
     } catch {
@@ -215,10 +229,13 @@
   const rsPanel = document.getElementById("rs-panel");
   const rsRoot = document.getElementById("reading-settings");
   if (rsToggle && rsPanel && rsRoot) {
+    const quick = document.getElementById("dock-settings");
+    let trigger: HTMLElement = rsToggle;
     const closeRs = (focusToggle = false) => {
       rsPanel.hidden = true;
-      rsToggle.setAttribute("aria-expanded", "false");
-      if (focusToggle) rsToggle.focus();
+      trigger.setAttribute("aria-expanded", "false");
+      rsPanel.removeAttribute("data-quick");
+      if (focusToggle) trigger.focus({ preventScroll: true });
     };
     const focus = document.getElementById("rs-focus");
     const exit = document.getElementById("exit-reading");
@@ -238,22 +255,32 @@
       setFocus(false);
       document.getElementById("share-post")?.focus({ preventScroll: true });
     });
-    rsToggle.addEventListener("click", e => {
+    function togglePanel(e: Event) {
       e.stopPropagation();
-      const open = rsPanel.hidden;
-      rsPanel.hidden = !open;
-      rsToggle.setAttribute("aria-expanded", String(open));
-      if (open)
-        rsPanel
-          .querySelector<HTMLButtonElement>(".rs-opt[aria-pressed=true]")
-          ?.focus();
-    });
+      const button = e.currentTarget as HTMLElement;
+      const open = rsPanel!.hidden || trigger !== button;
+      closeRs();
+      if (!open) return;
+      trigger = button;
+      trigger.setAttribute("aria-expanded", "true");
+      rsPanel!.toggleAttribute("data-quick", trigger === quick);
+      rsPanel!.hidden = false;
+      rsPanel!
+        .querySelector<HTMLButtonElement>(".rs-opt[aria-pressed=true]")
+        ?.focus({ preventScroll: true });
+    }
+    rsToggle.addEventListener("click", togglePanel);
+    quick?.addEventListener("click", togglePanel);
+    matchMedia("(width >= 800px)").addEventListener("change", () => closeRs());
+    const outside = (target: EventTarget | null) =>
+      target instanceof Node &&
+      !rsRoot.contains(target) &&
+      !quick?.contains(target);
     document.addEventListener("click", e => {
-      if (e.target instanceof Node && !rsRoot.contains(e.target)) closeRs();
+      if (outside(e.target)) closeRs();
     });
     rsRoot.addEventListener("focusout", e => {
-      if (e.relatedTarget instanceof Node && !rsRoot.contains(e.relatedTarget))
-        closeRs();
+      if (outside(e.relatedTarget)) closeRs();
     });
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
@@ -317,6 +344,14 @@
     background: var(--surface);
     padding: 0.75rem 1rem 1.1rem;
     box-shadow: var(--shadow-lg);
+  }
+  .rs-panel[data-quick] {
+    position: fixed;
+    inset: auto 0 calc(var(--dock-h) + var(--safe-bottom) + 1.45rem);
+    margin-inline: auto;
+    width: min(24rem, 94vw);
+    max-height: calc(100dvh - var(--dock-h) - var(--safe-bottom) - 2.25rem);
+    min-height: 0;
   }
   .rs-head,
   .rs-row {

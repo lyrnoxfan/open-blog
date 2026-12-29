@@ -111,6 +111,7 @@ for (const entry of timeline) {
 </Layout>
 
 <script>
+  import { rememberList } from "@/scripts/returnPath";
   const album = document.querySelector(".album");
   const main = document.querySelector<HTMLElement>("#main-content");
   if (album && main) {
@@ -157,11 +158,7 @@ for (const entry of timeline) {
       if (status) status.textContent = "共 " + total + " 篇";
       const back = location.pathname + (season ? "?season=" + season : "");
       main.dataset.backurl = back;
-      try {
-        sessionStorage.setItem("backUrl", back);
-      } catch {
-        // 禁用存储时仍可筛选。
-      }
+      rememberList(back);
     };
 
     const requested = new URLSearchParams(location.search).get("season");

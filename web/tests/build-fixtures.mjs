@@ -19,11 +19,17 @@ const excluded = new Set([
   ".astro",
   "public/pagefind",
   "public/uploads",
+  "public/audio",
+  "public/videos",
+  "public/images",
   "src/data/blog",
 ]);
 fs.cpSync(repo, root, {
   recursive: true,
-  filter: source => !excluded.has(path.relative(repo, source)),
+  filter: source => {
+    const file = path.relative(repo, source);
+    return !excluded.has(file) && !/^public[\\/][^/\\]+\.(png|jpe?g|webp|avif|gif)$/i.test(file);
+  },
 });
 fs.symlinkSync(
   path.join(repo, "node_modules"),
@@ -63,7 +69,7 @@ for (const [name, content] of Object.entries({
     )
   );
 try {
-  // Generate test images only inside the disposable build, independent of user uploads.
+  // 仅使用临时生成的测试媒体，不依赖私人文章的图片或文件名。
   for (const [name, width] of [["fixture-cover.jpg", 1280], ["fixture-img03.png", 960],
     ["fixture-img02.png", 32], ["hidden-media.jpg", 960]]) {
     const height = width * 3 / 4;
@@ -89,6 +95,7 @@ try {
   const guest = path.join(root, "dist", "__guest");
   const page = slug => fs.readFileSync(path.join(guest, slug, "index.html"), "utf8");
   assert.equal(fs.existsSync(path.join(guest, "pagefind")), false);
+  assert.equal(fs.existsSync(path.join(guest, "desk")), false);
   assert.match(page(""), /还没有公开的信/);
   assert.doesNotMatch(page(""), /href="\/random\/"|id="(?:app-dock|command-open|site-stats)"/);
   assert.match(page("search"), /暂无可搜索的文章/);
@@ -99,6 +106,9 @@ try {
   setHidden(["private-fixture"]);
   execFileSync("pnpm", ["run", "build"], buildOptions);
   assert.ok(fs.existsSync(path.join(guest, "pagefind", "pagefind.js")));
+  assert.equal(fs.existsSync(path.join(guest, "desk")), false);
+  assert.ok(fs.existsSync(path.join(root, "dist/desk/paper.css")));
+  assert.match(page("posts/public-fixture"), /data-endpoint="\/api\/twikoo"/);
   for (const site of [path.join(root, "dist"), guest]) {
     assert.equal(fs.existsSync(path.join(site, "rss.xml")), false);
     const about = fs.readFileSync(path.join(site, "about/index.html"), "utf8");

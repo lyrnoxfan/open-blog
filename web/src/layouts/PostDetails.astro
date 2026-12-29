@@ -9,6 +9,7 @@ import BackButton from "@/components/BackButton.astro";
 import BackToTopButton from "@/components/BackToTopButton.astro";
 import ReadingProgress from "@/components/ReadingProgress.astro";
 import Postage from "@/components/Postage.astro";
+import IconBookmark from "@/assets/icons/IconBookmark.svg";
 import IconFeather from "@/assets/icons/IconFeather.svg";
 import PostToc from "@/components/PostToc.astro";
 import ImageGallery from "@/components/ImageGallery.astro";
@@ -152,7 +153,18 @@ const minutes = readingTime(post.body ?? "");
             </svg>
             留言
           </a>
+          <button
+            id="mark-post"
+            type="button"
+            hidden
+            aria-pressed="false"
+            title="书签仅保存在当前标签页"
+          >
+            <IconBookmark class="size-4" aria-hidden="true" />
+            <span>书签</span>
+          </button>
         </p>
+        <p id="mark-status" role="status" data-pagefind-ignore></p>
         {description && <p class="post-lede">{description}</p>}
         {tags && tags.length > 0 && (
           <ul class="post-chips" data-pagefind-ignore>
@@ -418,6 +430,7 @@ const minutes = readingTime(post.body ?? "");
       #reading-section,
       .letter-stamp,
       .post-chips,
+      #mark-post,
       .jump-comments
     ),
   html[data-reading-focus] #exit-reading ~ * {
@@ -451,6 +464,9 @@ const minutes = readingTime(post.body ?? "");
   }
 
   @media (width < 800px) {
+    body:has(#rs-panel[data-quick]) #backToTop {
+      visibility: hidden;
+    }
     body:has(
         #comments-box :is(.tk-submit:focus-within, input:focus, textarea:focus)
       )
@@ -526,7 +542,7 @@ const minutes = readingTime(post.body ?? "");
       padding-top: 0.2rem;
     }
     .post-head .post-meta {
-      column-gap: 0.85rem;
+      column-gap: 0.6rem;
     }
   }
   .letter-date {
@@ -575,17 +591,35 @@ const minutes = readingTime(post.body ?? "");
     font-size: 0.8125rem;
     letter-spacing: 0.04em;
   }
+  #mark-status:not(:empty) {
+    margin-top: 0.65rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+  #mark-post[aria-pressed="true"],
+  #mark-post:hover {
+    color: var(--wisteria);
+  }
+  #mark-post span {
+    min-width: 3.2em;
+  }
+  #mark-post[aria-pressed="true"] svg {
+    fill: currentColor;
+  }
+  #mark-post:not([hidden]),
   .jump-comments {
-    padding-block: 0.45rem;
-    margin-block: -0.45rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.75rem;
+    margin-block: -0.62rem;
   }
   .jump-comments:hover {
     color: var(--wisteria);
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-  .post-meta span,
-  .jump-comments {
+  .post-meta span {
     display: inline-flex;
     gap: 0.4rem;
     align-items: center;
@@ -628,6 +662,36 @@ const minutes = readingTime(post.body ?? "");
   .post-chips .chip:hover {
     background: var(--wisteria-soft);
     border-color: var(--w3);
+  }
+  /* 矮屏上优先露出正文，保留按钮原有触控面积。 */
+  @media (width < 800px) and (height <= 720px) {
+    .reading-art {
+      height: clamp(3.5rem, 12svh, 5.25rem);
+    }
+    .reading-art .cover .landscape {
+      object-position: center 76%;
+    }
+    .reading-tools {
+      padding-top: 0.5rem;
+    }
+    .post-head {
+      padding-block: 0.65rem 0.85rem;
+    }
+    .letter-date {
+      margin-bottom: 0.4rem;
+    }
+    .post-chips,
+    .post-lede {
+      margin-top: 0.85rem;
+    }
+    .letter-rule {
+      padding-top: 0.85rem;
+    }
+  }
+  @media (width < 800px) and (height < 480px) {
+    .reading-art {
+      display: none;
+    }
   }
   .post-sign {
     display: flex;
