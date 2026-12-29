@@ -84,6 +84,12 @@ try {
   await field.press("Control+a");
   await markup.getByRole("button", { name: "加粗" }).click();
   assert.equal(await field.inputValue(), "**春风**");
+  assert.equal(await markup.getByRole("button", {name:"加粗"}).getAttribute("aria-pressed"),"true");
+  assert.equal(await markup.getByRole("button", {name:"斜体"}).getAttribute("aria-pressed"),"false");
+  await field.press("Control+z");
+  assert.equal(await field.inputValue(), "春风");
+  await field.press("Control+a");
+  await field.press("Control+b");
   await field.press("Control+b");
   assert.equal(await field.inputValue(), "春风");
   await field.press("Control+b");

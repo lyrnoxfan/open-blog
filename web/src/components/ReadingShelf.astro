@@ -2,6 +2,7 @@
 import { sceneThumbnail } from "@/utils/landscapes";
 import { seasons } from "@/utils/seasons";
 import IconShuffle from "@/assets/icons/IconShuffle.svg";
+import IconSearch from "@/assets/icons/IconSearch.svg";
 import IconBook from "@/assets/icons/IconBook.svg";
 import IconBookmark from "@/assets/icons/IconBookmark.svg";
 
@@ -43,6 +44,19 @@ const scenes = await Promise.all(
         接着读 <span></span>
       </button>
     </div>
+    <div class="filter" hidden>
+      <IconSearch class="size-4 shrink-0" aria-hidden="true" />
+      <input
+        type="search"
+        autocomplete="off"
+        aria-label="筛选当前书单"
+        placeholder="搜标题或 #类目"
+      />
+      <button type="button" hidden>
+        清除
+      </button>
+      <span class="sr-only" role="status"></span>
+    </div>
     <div class="scroll">
       <ul></ul>
       <div class="empty">
@@ -57,7 +71,10 @@ const scenes = await Promise.all(
           <i aria-hidden="true"></i>
           <div>
             <h3></h3>
-            <small></small>
+            <small>
+              <time></time>
+              <span></span>
+            </small>
             <progress max="1" aria-label="上次阅读位置"></progress>
           </div>
         </a>
@@ -76,7 +93,12 @@ const scenes = await Promise.all(
       </li>
     </template>
     <footer>
-      <p role="status">书签与进度仅保存在当前标签页</p>
+      <div class="notice">
+        <p role="status">书签与进度仅保存在当前标签页</p>
+        <button type="button" hidden>
+          撤销
+        </button>
+      </div>
       <nav aria-label="书房快捷入口">
         <a href="/archives/">
           <IconBook class="size-4" aria-hidden="true" />
@@ -93,13 +115,20 @@ const scenes = await Promise.all(
 </dialog>
 
 <script>
-  import { catalog, readShelf, writeShelf, type Shelf } from "@/scripts/shelf";
+  import { catalog, catalogQuery } from "@/scripts/catalog";
+  import { readShelf, writeShelf, type Shelf } from "@/scripts/shelf";
 
   const open = document.querySelector<HTMLButtonElement>("#shelf-open")!;
   const dialog = document.querySelector<HTMLDialogElement>("#reading-shelf")!;
   const list = dialog.querySelector("ul")!;
   const empty = dialog.querySelector<HTMLElement>(".empty")!;
   const info = dialog.querySelector("footer p")!;
+  const privacy = info.textContent!;
+  const undo = dialog.querySelector<HTMLButtonElement>(".notice button")!;
+  const filter = dialog.querySelector<HTMLElement>(".filter")!;
+  const input = filter.querySelector("input")!;
+  const clear = filter.querySelector("button")!;
+  const summary = filter.querySelector("span")!;
   const template = dialog.querySelector("template")!;
   const mark = document.querySelector<HTMLButtonElement>("#mark-post");
   const quickMark = document.querySelector<HTMLButtonElement>("#dock-mark");
@@ -160,10 +189,63 @@ const scenes = await Promise.all(
     window.addEventListener("pageshow", syncMark);
   }
 
+  function notify(id: string, removed: boolean) {
+    syncMark();
+    document.dispatchEvent(
+      new CustomEvent("shelf-change", { detail: { id, removed, view } })
+    );
+    render(view);
+  }
+
+  function removeItem(id: string, index: number) {
+    const shelf = readShelf();
+    const previous = shelf[view];
+    const listName = view;
+    const at = previous.findIndex(
+      item => (typeof item === "string" ? item : item[0]) === id
+    );
+    if (at < 0) return render(view);
+    const [removed] = previous.splice(at, 1);
+    if (!writeShelf(shelf)) {
+      info.textContent = message;
+      return;
+    }
+    undo.hidden = false;
+    info.textContent = view === "marks" ? "已移除书签" : "已清除阅读进度";
+    undo.onclick = () => {
+      // 只恢复上一次移除的这一篇，保留其他书签和刚写入的阅读位置。
+      const current = readShelf();
+      if (typeof removed === "string") {
+        if (!current.marks.includes(id)) current.marks.splice(at, 0, removed);
+      } else if (!current.progress.some(([key]) => key === id)) {
+        current.progress.splice(at, 0, removed);
+      }
+      if (!writeShelf(current)) {
+        info.textContent = message;
+        return;
+      }
+      undo.hidden = true;
+      info.textContent = privacy;
+      if (view !== listName) input.value = "";
+      view = listName;
+      notify(id, false);
+      const links = [...list.querySelectorAll("a")];
+      (links.find(link => link.dataset.id === id) ?? input).focus();
+    };
+    notify(id, true);
+    const buttons = list.querySelectorAll("button");
+    (
+      buttons[Math.min(index, buttons.length - 1)] ??
+      (filter.hidden ? undo : input)
+    ).focus();
+  }
+
   function render(preferred?: keyof Shelf) {
     const shelf = readShelf();
     const entries = new Map(catalog().map(item => [item.id, item]));
-    const progress = new Map(shelf.progress);
+    const progress = new Map(
+      shelf.progress.map(([id, fraction]) => [id, fraction] as const)
+    );
     const keys = {
       marks: shelf.marks.filter(id => entries.has(id)),
       progress: [...progress.keys()].filter(id => entries.has(id)),
@@ -174,25 +256,36 @@ const scenes = await Promise.all(
       tab.setAttribute("aria-pressed", String(name === view));
       tab.querySelector("span")!.textContent = String(keys[name].length);
     }
-    empty.hidden = keys[view].length > 0;
-    empty.querySelector("p")!.textContent =
-      view === "marks"
+    const query = catalogQuery(input.value);
+    const visible = keys[view].filter(id => query.matches(entries.get(id)!));
+    filter.hidden = keys[view].length < 2 && !input.value;
+    clear.hidden = !input.value;
+    summary.textContent = query.active ? "找到 " + visible.length + " 篇" : "";
+    empty.hidden = visible.length > 0;
+    empty.querySelector("p")!.textContent = query.active
+      ? "书单里没有匹配的文章，试试更短的关键词。"
+      : view === "marks"
         ? "在文章标题下轻点「书签」，就能把想读的文章留在这里。"
         : "长文读到一半离开时，会在这里记下读到的位置。";
     list.replaceChildren();
-    keys[view].forEach((id, index) => {
+    visible.forEach((id, index) => {
       const item = entries.get(id)!;
       const saved = progress.get(id);
       const row = template.content.firstElementChild!.cloneNode(
         true
       ) as HTMLLIElement;
-      row.querySelector("a")!.href =
-        item.path + (view === "progress" ? "#reading-resume" : "");
-      row.querySelector("h3")!.textContent = item.title;
+      const link = row.querySelector("a")!;
+      link.dataset.id = id;
+      link.href = item.path + (view === "progress" ? "#reading-resume" : "");
+      query.highlight(row.querySelector("h3")!, item.title);
       row.querySelector("i")!.textContent = String(index + 1).padStart(2, "0");
-      row.querySelector("small")!.textContent =
-        item.date.replaceAll("-", ".") +
-        (saved ? "　·　读至 " + Math.round(saved * 100) + "%" : "");
+      const date = row.querySelector("time")!;
+      date.dateTime = item.date;
+      date.textContent = item.date.replaceAll("-", ".");
+      const detail = row.querySelector("small span") as HTMLElement;
+      if (saved) detail.textContent = "读至 " + Math.round(saved * 100) + "%";
+      else if (item.tags.length) query.highlight(detail, query.tags(item, 1));
+      else detail.remove();
       const bar = row.querySelector("progress")!;
       if (saved) bar.value = saved;
       else bar.remove();
@@ -201,34 +294,46 @@ const scenes = await Promise.all(
         "aria-label",
         (view === "marks" ? "移除书签" : "清除进度") + "：" + item.title
       );
-      remove.onclick = () => {
-        const next = readShelf();
-        if (view === "marks") next.marks = next.marks.filter(key => key !== id);
-        else next.progress = next.progress.filter(([key]) => key !== id);
-        if (!writeShelf(next)) {
-          info.textContent = message;
-          return;
-        }
-        syncMark();
-        document.dispatchEvent(new Event("shelf-change"));
-        render(view);
-        const remaining = list.querySelectorAll("button");
-        (
-          remaining[index] ??
-          remaining[remaining.length - 1] ??
-          tabs.find(t => t.dataset.list === view)
-        )?.focus();
-      };
+      remove.onclick = () => removeItem(id, index);
       list.append(row);
     });
   }
   for (const tab of tabs)
     tab.onclick = () => {
+      input.value = "";
       render(tab.dataset.list as keyof Shelf);
       list.parentElement!.scrollTop = 0;
     };
+  function search() {
+    render(view);
+    list.parentElement!.scrollTop = 0;
+  }
+  input.oninput = event => {
+    if (!(event as InputEvent).isComposing) search();
+  };
+  input.addEventListener("compositionend", search);
+  clear.onclick = () => {
+    input.value = "";
+    search();
+    if (!filter.hidden) input.focus();
+    else tabs.find(tab => tab.dataset.list === view)?.focus();
+  };
+  input.onkeydown = event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && input.value) {
+      event.preventDefault();
+      clear.click();
+    } else if (event.key === "Enter" || event.key === "ArrowDown") {
+      event.preventDefault();
+      list.querySelector("a")?.focus();
+    }
+  };
   open.hidden = false;
   open.onclick = () => {
+    input.value = "";
+    undo.hidden = true;
+    undo.onclick = null;
+    info.textContent = privacy;
     render();
     dialog.showModal();
     list.parentElement!.scrollTop = 0;
@@ -364,6 +469,58 @@ const scenes = await Promise.all(
   .tabs span {
     font: 1rem var(--ff-editorial);
   }
+  .filter:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 1.1rem var(--pad) 0;
+    padding: 0 0.9rem;
+    min-height: 44px;
+    flex: none;
+    color: var(--ink-soft);
+    background: var(--wisteria-mist);
+    border: 1px solid var(--rule);
+    border-radius: 0.7rem;
+  }
+  .filter:focus-within {
+    border-color: var(--wisteria);
+  }
+  .filter input {
+    width: 0;
+    min-width: 0;
+    flex: 1;
+    min-height: 42px;
+    font-size: 1rem;
+    color: var(--ink);
+    outline: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .filter input::placeholder {
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+  }
+  .filter input::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  .filter button,
+  .notice button {
+    font-size: 0.875rem;
+    color: var(--wisteria);
+    min-height: 42px;
+    min-width: 44px;
+  }
+  .notice {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .notice:has(button:not([hidden])) {
+    margin-top: -0.55rem;
+  }
   .scroll {
     flex: 1;
     overflow-y: auto;
@@ -406,12 +563,46 @@ const scenes = await Promise.all(
     font-size: 0.8125rem;
     color: var(--ink-soft);
   }
+  small {
+    display: flex;
+    align-items: baseline;
+    margin-top: 0.25rem;
+    gap: 0.7rem;
+    font-variant-numeric: tabular-nums;
+  }
+  small span {
+    color: var(--wisteria);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .item :global(mark) {
+    color: var(--wisteria-deep);
+    background: var(--wisteria-soft);
+  }
+  .item:is(:hover, :focus-visible) h3 {
+    color: var(--wisteria);
+  }
   progress {
     display: block;
     width: 100%;
     height: 4px;
     margin: 6px 0;
     accent-color: var(--wisteria);
+    appearance: none;
+    border: none;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--rule);
+  }
+  progress::-webkit-progress-bar {
+    background: var(--rule);
+  }
+  progress::-webkit-progress-value {
+    background: linear-gradient(90deg, var(--wisteria), var(--seal));
+  }
+  progress::-moz-progress-bar {
+    background: linear-gradient(90deg, var(--wisteria), var(--seal));
   }
   .empty:not([hidden]) {
     display: grid;
@@ -458,7 +649,8 @@ const scenes = await Promise.all(
       padding-block: 1rem;
     }
     header p,
-    footer p {
+    .notice:has(button[hidden]),
+    .notice:has(button:not([hidden])) + nav {
       display: none;
     }
     h2 {
@@ -470,8 +662,29 @@ const scenes = await Promise.all(
     .tabs button {
       padding-block: 0.5rem;
     }
+    .filter:not([hidden]) {
+      margin-top: 0.5rem;
+    }
+    .notice:has(button:not([hidden])) {
+      margin: 0;
+    }
     footer {
-      padding: 0;
+      padding: 0 0 var(--safe-bottom);
+    }
+  }
+  @media (height<390px) {
+    header {
+      padding-block: 0.35rem;
+    }
+    .close {
+      top: 0.1rem;
+    }
+    .item {
+      padding: 0.7rem 0;
+    }
+    .empty:not([hidden]) {
+      margin: 1rem auto;
+      gap: 0.45rem;
     }
   }
 </style>

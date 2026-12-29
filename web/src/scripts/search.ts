@@ -1,5 +1,5 @@
 import { rememberList } from "./returnPath";
-import { catalog, type Entry } from "./shelf";
+import { catalog, catalogQuery, type Entry } from "./catalog";
 
 type Section = { title: string; url: string; excerpt: string };
 type Match = { url: string; excerpt: string; sub_results: Section[] };
@@ -34,7 +34,11 @@ function excerpt(text: string) {
   return p;
 }
 
-function resultItem(post: Entry, match?: Match) {
+function resultItem(
+  post: Entry,
+  match?: Match,
+  query?: ReturnType<typeof catalogQuery>
+) {
   const row = document.createElement("li");
   row.className = "pagefind-ui__result";
   const inner = document.createElement("div");
@@ -42,13 +46,24 @@ function resultItem(post: Entry, match?: Match) {
   const link = document.createElement("a");
   link.className = "pagefind-ui__result-link";
   link.href = post.path;
-  link.textContent = post.title;
+  if (query) query.highlight(link, post.title);
+  else link.textContent = post.title;
   const meta = document.createElement("p");
   meta.className = "match-meta";
-  meta.textContent = [
-    post.date.replaceAll("-", "."),
-    ...post.tags.slice(0, 3).map(tag => "#" + tag),
-  ].join("    ");
+  const date = document.createElement("time");
+  date.dateTime = post.date;
+  date.textContent = post.date.replaceAll("-", ".");
+  meta.append(date);
+  if (post.tags.length) {
+    const tags = document.createElement("span");
+    if (query) query.highlight(tags, query.tags(post));
+    else
+      tags.textContent = post.tags
+        .slice(0, 3)
+        .map(tag => "#" + tag)
+        .join("   ");
+    meta.append(tags);
+  }
   inner.append(link, meta);
   if (match) {
     const sections = match.sub_results?.filter(s => s.url.includes("#")) ?? [];
@@ -105,6 +120,8 @@ export function initSearch(root: HTMLElement) {
         "aria-pressed",
         String(button.dataset.scope === scope)
       );
+    input.placeholder =
+      scope === "catalog" ? "标题关键词或 #类目…" : "输入关键词…";
     clear.hidden = !input.value;
     list.replaceChildren();
     more.hidden = retry.hidden = true;
@@ -119,17 +136,16 @@ export function initSearch(root: HTMLElement) {
     }
 
     function local(failed = false) {
-      const words = term.toLowerCase().split(/\s+/);
-      const matches = posts.filter(post => {
-        const text = [post.title, ...post.tags].join(" ").toLowerCase();
-        return words.every(word => text.includes(word));
-      });
+      const query = catalogQuery(term);
+      const matches = posts.filter(query.matches);
       report(matches.length);
       if (failed) {
         message.textContent = `全文索引暂不可用，已改查标题和类目，找到 ${matches.length} 篇。`;
         retry.hidden = false;
       }
-      list.replaceChildren(...matches.map(post => resultItem(post)));
+      list.replaceChildren(
+        ...matches.map(post => resultItem(post, undefined, query))
+      );
     }
 
     if (scope === "catalog") return local();
@@ -202,6 +218,40 @@ export function initSearch(root: HTMLElement) {
     if (!(event as InputEvent).isComposing) update();
   };
   input.addEventListener("compositionend", () => update());
+  root.addEventListener("keydown", event => {
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (list.contains(target) && event.key === "Escape") {
+      event.preventDefault();
+      input.focus();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const links = [
+      ...list.querySelectorAll<HTMLAnchorElement>(".pagefind-ui__result-link"),
+    ];
+    const index = links.findIndex(link => link === target);
+    if (target !== input && index < 0) return;
+    const next =
+      event.key === "ArrowDown"
+        ? links[index + 1]
+        : index === 0
+          ? input
+          : links[index - 1];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  });
   clear.onclick = () => select("");
   retry.onclick = () => {
     attempt++;
