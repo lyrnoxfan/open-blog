@@ -1,0 +1,262 @@
+---
+import { seasons } from "@/utils/seasons";
+import { sceneThumbnail } from "@/utils/landscapes";
+import IconChevronLeft from "@/assets/icons/IconChevronLeft.svg";
+import IconChevronRight from "@/assets/icons/IconChevronRight.svg";
+
+const choices = await Promise.all(
+  seasons.map(async ({ id, name }) => ({
+    id,
+    name,
+    ...(await sceneThumbnail(id, 360)),
+  }))
+);
+---
+
+<section id="season-picker" aria-label="翻阅四季" hidden>
+  <div class="picker-head">
+    <h2>翻阅四季</h2>
+    <em lang="en">Seasons</em>
+    <button data-season-value="auto" title="按当前月份自动选季" type="button">
+      随时节
+    </button>
+    <button data-step="-1" type="button" aria-label="上一季">
+      <IconChevronLeft class="size-4" aria-hidden="true" />
+    </button>
+    <button data-step="1" type="button" aria-label="下一季">
+      <IconChevronRight class="size-4" aria-hidden="true" />
+    </button>
+  </div>
+  <div class="editions">
+    {choices.map(({ id, name, day, night }, index) => (
+      <button
+        type="button"
+        data-season-value={id}
+        style={{ "--day": day, "--night": night }}
+      >
+        <span class="miniature"></span>
+        <span class="caption">
+          <small aria-hidden="true">0{index + 1}</small>
+          {name}
+        </span>
+      </button>
+    ))}
+  </div>
+</section>
+
+<script>
+  import { seasons } from "@/utils/seasons";
+
+  const picker = document.getElementById("season-picker")!;
+  const root = document.documentElement;
+  const cover = document.querySelector<HTMLElement>(".frontispiece")!;
+  function syncPicker() {
+    const { season: id, seasonChoice: choice } = root.dataset;
+    picker
+      .querySelectorAll<HTMLButtonElement>("[data-season-value]")
+      .forEach(button => {
+        const value = button.dataset.seasonValue;
+        button.setAttribute(
+          "aria-pressed",
+          String(value === "auto" ? choice === "auto" : value === id)
+        );
+      });
+    const label = document.querySelector("#season-label");
+    const name = seasons.find(s => s.id === id)?.name;
+    if (label && name && label.textContent !== name) label.textContent = name;
+  }
+  new MutationObserver(syncPicker).observe(root, {
+    attributeFilter: ["data-season", "data-season-choice"],
+  });
+  syncPicker();
+  picker.hidden = false;
+  const select = (value: string) =>
+    document.dispatchEvent(new CustomEvent("lake:select", { detail: value }));
+  const step = (delta: number) => {
+    const index = seasons.findIndex(s => s.id === root.dataset.season);
+    select(seasons[(index + delta + seasons.length) % seasons.length].id);
+  };
+  picker.addEventListener("click", e => {
+    if (!(e.target instanceof Element)) return;
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.seasonValue) select(b.dataset.seasonValue);
+    else if (b.dataset.step) step(Number(b.dataset.step));
+    if (matchMedia("(width <= 850px)").matches && e.detail) {
+      window.scrollTo({
+        top: 0,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+    }
+  });
+  picker.addEventListener("keydown", e => {
+    if (
+      !["ArrowLeft", "ArrowRight"].includes(e.key) ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey
+    )
+      return;
+    e.preventDefault();
+    step(e.key === "ArrowLeft" ? -1 : 1);
+    picker
+      .querySelector<HTMLButtonElement>(
+        '[data-season-value="' + root.dataset.season + '"]'
+      )
+      ?.focus({ preventScroll: true });
+  });
+  let finger: Touch | null = null;
+  cover.addEventListener(
+    "touchstart",
+    e => {
+      finger = e.touches.length === 1 ? e.touches[0] : null;
+    },
+    { passive: true }
+  );
+  cover.addEventListener(
+    "touchend",
+    e => {
+      if (!finger) return;
+      const dx = e.changedTouches[0].clientX - finger.clientX;
+      const dy = e.changedTouches[0].clientY - finger.clientY;
+      finger = null;
+      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5)
+        step(dx < 0 ? 1 : -1);
+    },
+    { passive: true }
+  );
+
+  cover.addEventListener("touchcancel", () => {
+    finger = null;
+  });
+</script>
+<style>
+  #season-picker {
+    margin-top: clamp(1.25rem, 10vh - 3.125rem, 3.25rem);
+  }
+  .picker-head,
+  .caption {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .picker-head {
+    margin-bottom: clamp(0.625rem, 2vh - 0.2rem, 1rem);
+  }
+  h2 {
+    font: 700 1.0625rem/1.4 var(--ff-serif);
+    letter-spacing: 0.1em;
+  }
+  em {
+    font: italic 0.95rem var(--ff-editorial);
+    color: var(--ink-soft);
+  }
+  .picker-head button {
+    display: grid;
+    place-items: center;
+    color: var(--ink-soft);
+    min-height: 2.125rem;
+  }
+  [data-step] {
+    border-radius: 50%;
+    width: 2.125rem;
+    border: 1px solid var(--rule-strong);
+  }
+  .picker-head button:hover {
+    color: var(--wisteria);
+    background: var(--wisteria-mist);
+  }
+  [data-season-value="auto"] {
+    margin-left: auto;
+    padding: 0 0.3rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+  }
+  [data-season-value="auto"][aria-pressed="true"] {
+    color: var(--wisteria);
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
+  }
+  .editions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(0.625rem, 1vw, 1.25rem);
+  }
+  .miniature {
+    display: block;
+    height: clamp(3.375rem, min(5.35vw, 8.3vh), 6.625rem);
+    background: var(--day) 85% center / cover;
+    border-radius: 2px;
+    transition: transform 0.25s;
+  }
+  :global([data-theme="dark"]) .miniature {
+    background-image: var(--night);
+  }
+  .caption {
+    margin-top: 0.55rem;
+    font: 400 0.9375rem/1.5 var(--ff-serif);
+    letter-spacing: 0.12em;
+  }
+  small {
+    font: 0.7rem var(--ff-editorial);
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+  }
+  .editions button[aria-pressed="true"] .miniature {
+    outline: 1px solid var(--wisteria);
+    outline-offset: 3px;
+  }
+  .editions button[aria-pressed="true"] .caption {
+    font-weight: 700;
+    color: var(--wisteria);
+  }
+  .editions button[aria-pressed="true"] .caption::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  @media (hover: hover) {
+    .editions button:hover .miniature {
+      transform: translateY(-3px);
+    }
+  }
+  @media (width <=1100px) {
+    .caption {
+      gap: 0.28rem;
+      font-size: 0.875rem;
+    }
+  }
+  @media (width <=850px) {
+    #season-picker {
+      margin-top: 1.6rem;
+    }
+    .miniature {
+      height: clamp(3.75rem, 16vw, 6rem);
+    }
+    .picker-head button {
+      min-height: 2.5rem;
+    }
+    [data-step] {
+      width: 2.5rem;
+    }
+  }
+  @media (width<=520px) {
+    .caption {
+      font-size: 0.8125rem;
+      letter-spacing: 0.04em;
+    }
+    .picker-head {
+      gap: 0.5rem;
+    }
+  }
+  @media (width <=380px) {
+    em,
+    small {
+      display: none;
+    }
+  }
+</style>

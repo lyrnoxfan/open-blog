@@ -8,7 +8,15 @@
 >
   <svg class="btt-ring" viewBox="0 0 44 44" aria-hidden="true">
     <circle class="btt-ring-bg" cx="22" cy="22" r="20"></circle>
-    <circle class="btt-ring-fg" cx="22" cy="22" r="20"></circle>
+    <circle
+      class="btt-ring-fg"
+      pathLength="1"
+      stroke-dasharray="1"
+      stroke-dashoffset="1"
+      cx="22"
+      cy="22"
+      r="20"
+    ></circle>
   </svg>
   <svg
     class="btt-arrow"
@@ -29,12 +37,6 @@
 <script>
   const btn = document.getElementById("backToTop");
   if (btn) {
-    const ring = btn.querySelector<SVGCircleElement>(".btt-ring-fg");
-    const RING_LEN = 2 * Math.PI * 20;
-    if (ring) {
-      ring.style.strokeDasharray = String(RING_LEN);
-      ring.style.strokeDashoffset = String(RING_LEN);
-    }
     const toggle = () => {
       const shouldHide = window.scrollY < 480;
       if (shouldHide !== btn.classList.contains("is-hidden")) {
@@ -44,12 +46,6 @@
         if (shouldHide) btn.setAttribute("aria-hidden", "true");
         else btn.removeAttribute("aria-hidden");
       }
-      if (!ring) return;
-      const scrollable =
-        document.documentElement.scrollHeight - window.innerHeight;
-      const progress =
-        scrollable > 0 ? Math.min(window.scrollY / scrollable, 1) : 1;
-      ring.style.strokeDashoffset = String(RING_LEN - progress * RING_LEN);
     };
     btn.addEventListener("click", () => {
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -92,6 +88,11 @@
       transform var(--dur) var(--ease-spring),
       box-shadow var(--dur) var(--ease-out),
       opacity var(--dur) ease;
+  }
+  @media (800px <= width < 912px) {
+    .back-to-top {
+      right: min(1rem, (100vw - var(--measure) - 5.5rem) / 4);
+    }
   }
   .back-to-top:hover {
     transform: translateY(-2px);
@@ -139,7 +140,7 @@
       right: 0.5rem;
     }
   }
-  @media (width >= 640px) {
+  @media (width >= 800px) {
     .back-to-top {
       right: 1.5rem;
       bottom: calc(1.5rem + var(--safe-bottom));

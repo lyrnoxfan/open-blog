@@ -1,0 +1,125 @@
+---
+/** 只作装饰，邮戳和信笺使用同一发表日期。 */
+import { SITE } from "@/config";
+import IconWisteria from "@/assets/icons/IconWisteria.svg";
+import StampLandscape from "./StampLandscape.astro";
+import { seasonOf } from "@/utils/seasons";
+import { toZoned, transitionName } from "@/utils/date";
+
+type Props = { id?: string; pubDatetime?: Date; timezone?: string };
+const { id, pubDatetime, timezone } = Astro.props;
+const variant = id ? parseInt(transitionName(id).slice(5), 36) : 0;
+const date = pubDatetime && toZoned(pubDatetime, timezone);
+---
+
+<div class="postage" aria-hidden="true">
+  <div class="stamp stamp-paper">
+    <StampLandscape
+      {variant}
+      season={date ? seasonOf(date.month()) : "spring"}
+    />
+  </div>
+  <div class="cancel">
+    <svg
+      viewBox="0 0 100 58"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.4"
+    >
+      {[0, 9, 18, 27, 36].map(y => (
+        <path d={`M0 ${10 + y} q12-8 25 0t25 0 25 0 25 0`} />
+      ))}
+    </svg>
+    <div class="round">
+      <IconWisteria class="size-6" />
+      <span>{date?.format("YYYY.MM.DD") ?? "藤笺"}</span>
+      <small>{SITE.author.toUpperCase()}</small>
+    </div>
+  </div>
+</div>
+
+<style>
+  .postage {
+    flex: none;
+    width: 15em;
+    height: 9em;
+    color: var(--wisteria);
+    user-select: none;
+    pointer-events: none;
+  }
+  @media (width >= 640px) {
+    .postage {
+      position: relative;
+    }
+  }
+  @media (640px <= width < 800px) {
+    .postage {
+      font-size: 0.75rem;
+    }
+  }
+  @media (width < 640px) {
+    .postage {
+      position: absolute;
+      top: 0.875rem;
+      right: 0.875rem;
+      font-size: clamp(0.36rem, 1.8vw, 0.625rem);
+    }
+  }
+  .stamp {
+    position: absolute;
+    top: 0.35em;
+    right: 0.75em;
+    transform: rotate(10deg);
+    transition: rotate var(--dur-slow) var(--ease-spring);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(
+        html:not([data-still])
+          .post-item:has(.read-post:is(:hover, :focus-visible))
+      )
+      .stamp {
+      rotate: -6deg;
+    }
+  }
+  .cancel {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    top: 2.8em;
+    left: 0;
+    color: var(--wisteria-deep);
+    opacity: 0.68;
+    transform: rotate(-12deg);
+  }
+  .cancel > svg {
+    width: 5.2em;
+  }
+  .round {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    width: 5.2em;
+    height: 5.2em;
+    border: 0.1em solid;
+    border-radius: 50%;
+    outline: 0.07em solid;
+    outline-offset: -0.36em;
+    font-family: var(--ff-serif);
+    line-height: 1.5;
+  }
+  .round svg {
+    width: 1.45em;
+    height: 1.6em;
+  }
+  .round span {
+    font-size: 0.68em;
+    font-weight: 700;
+    border-block: 1px solid;
+    width: 100%;
+    text-align: center;
+  }
+  .round small {
+    font: 600 0.5em/2 var(--ff-sans);
+    letter-spacing: 0.17em;
+  }
+</style>

@@ -13,6 +13,10 @@ const bundle = fs.readFileSync(
   new URL("../public/vendor/editor/frontmatter.js", import.meta.url),
   "utf8"
 );
+const preview = fs.readFileSync(
+  new URL("../public/vendor/editor/preview.js", import.meta.url),
+  "utf8"
+);
 const A1 = "1".repeat(40),
   A2 = "2".repeat(40),
   B1 = "3".repeat(40);
@@ -74,7 +78,12 @@ async function setup(
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  page.on("dialog", d => (acceptDraft ? d.accept() : d.dismiss()));
+  await page.addInitScript(accept=>{
+    new MutationObserver(()=>{
+      const choice=document.querySelector('#decision[open]:not([data-danger])');
+      if(choice)choice.querySelector(accept?"#approve":"#decline").click();
+    }).observe(document,{subtree:true,attributes:true,attributeFilter:["open"]});
+  },acceptDraft);
   await page.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.origin !== origin) return route.abort();
@@ -82,6 +91,8 @@ async function setup(
       return route.fulfill({ contentType: "text/html", body: html });
     if (u.pathname === "/vendor/editor/frontmatter.js")
       return route.fulfill({ contentType: "text/javascript", body: bundle });
+    if (u.pathname === "/vendor/editor/preview.js")
+      return route.fulfill({ contentType: "text/javascript", body: preview });
     const handled = await handler?.(route, u);
     if (handled) return;
     if (u.pathname === "/api/admin/guest-hidden")
@@ -139,6 +150,50 @@ test("sync updates list but cannot silently rebase an old body onto newer SHA", 
   );
   assert.equal(put.sha, A1);
   assert.ok(put.content.includes("A LOCAL EDIT"));
+  assert.deepEqual(errors, []);
+});
+
+test("late save caches only the sent draft and retains newer local fields", async t => {
+  let release;
+  const sent = new Promise(resolve => (release = resolve));
+  const { page, errors } = await setup(t, async route => {
+    if (route.request().method() !== "PUT") return;
+    release(route);
+    return true;
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.click("#new");
+  assert.equal(await page.isVisible("#delete"), false);
+  assert.equal(await page.textContent("#save"), "保存草稿");
+  await page.click("#fold-meta");
+  await page.fill("#slug", "new-entry");
+  await page.fill("#title", "Sent title");
+  await page.fill("#tags", "sent");
+  await page.click("#save");
+  const route = await sent;
+  await page.fill("#title", "Unsaved title");
+  await page.fill("#tags", "local");
+  await page.uncheck("#draft");
+  await page.fill("#date", "2033-04-05T06:07");
+  await json(route, { sha: A2, hidden: [] });
+  await page.waitForSelector("#save:enabled");
+  assert.equal(await page.textContent("#save"), "发布文章");
+  await page.click("#mode");
+  await page.click("#back");
+  const [cache, draft] = await page.evaluate(() =>
+    ["blog-articles-cache-v2", "blog-draft:new-entry"].map(k => JSON.parse(localStorage.getItem(k)))
+  );
+  assert.equal(cache.articles[0].title, "Sent title");
+  assert.equal(cache.articles[0].draft, true);
+  assert.deepEqual(cache.articles[0].tags, ["sent"]);
+  assert.ok(!cache.tags.includes("local"));
+  assert.ok(route.request().postDataJSON().content.includes(cache.articles[0].pubDatetime));
+  assert.equal(draft.title, "Unsaved title");
+  assert.equal(draft._sha, A2);
+  assert.equal(draft.draft, false);
+  assert.match(await page.locator(".post").first().innerText(), /本机草稿/);
+  await page.click("#new");
+  assert.equal(await page.isVisible("#markdown"), true);
   assert.deepEqual(errors, []);
 });
 
@@ -229,6 +284,7 @@ test("late hidden-state failure cannot flip B checkbox or disable B controls", a
     }
   });
   await open(page, "Post A", "A OLD BODY");
+  await page.click("#fold-meta");
   await page.locator("#guesthide").check();
   await started;
   await page.locator("#back").click();
@@ -256,6 +312,7 @@ test("real editor saves multiline YAML and timestamp precision; one PUT includes
     await page.locator("#description").inputValue(),
     "First line second line"
   );
+  await page.click("#fold-meta");
   await page.locator("#slug").fill("renamed");
   await page.locator("#save").click();
   await page.waitForFunction(() =>
@@ -268,6 +325,7 @@ test("real editor saves multiline YAML and timestamp precision; one PUT includes
   assert.match(put.content, /pubDatetime: 2020-01-01T00:00:43.123Z/);
   assert.deepEqual(requests, ["/api/admin/articles"]);
   await page.locator("#new").click();
+  await page.click("#fold-meta");
   await page.locator("#slug").fill("hidden-new");
   await page.locator("#title").fill("New");
   await page.locator("#draft").uncheck();
@@ -360,6 +418,7 @@ test("new hidden draft persists visibility through reload, including checkbox-on
   },{acceptDraft:true});
   await page.locator("#new").click();
   await page.locator("#title").fill("New hidden");
+  await page.click("#fold-meta");
   await page.locator("#slug").fill("new-hidden");
   await page.locator("#draft").uncheck();
   await page.locator("#guesthide").check();
@@ -486,4 +545,228 @@ test("a draft stored under the wrong slug is discarded instead of restored", asy
   assert.ok(!md.includes("A CONTENT IN B SLOT"));
   assert.deepEqual(errors, []);
   void context;
+});
+
+test("mobile writing starts above the fold and validation reveals metadata", async t => {
+  const { page, errors } = await setup(t);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.click("#new");
+  const body = page.locator("#markdown");
+  assert.ok((await body.boundingBox()).y < 310);
+  assert.equal(await page.isVisible("#slug"), false);
+  await page.fill("#title", "A letter");
+  await body.fill("A short note");
+  await page.click("#mode");
+  assert.ok(await page.isVisible("#preview"));
+  await page.click("#zen");
+  assert.ok(await body.isVisible());
+  assert.equal(await page.isVisible(".toolbar-card"), false);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isVisible(".toolbar-card"));
+  await page.click("#zen");
+  await page.click("#save");
+  assert.ok(await page.isVisible("#slug"));
+  assert.equal(await page.evaluate(() => document.activeElement.id), "slug");
+  assert.equal(await body.inputValue(), "A short note");
+  assert.deepEqual(errors, []);
+});
+
+test("slash commands preserve normal prose, sync preview scrolling and escape cleanly", async t => {
+  const { page, errors } = await setup(t);
+  await page.click("#new");
+  const body = page.locator("#markdown");
+  await body.press("/");
+  assert.ok(await page.isVisible("#commands"));
+  await body.press("ArrowDown");
+  await body.press("Enter");
+  assert.match(await body.inputValue(), /^### /);
+  await body.press("/");
+  assert.ok(await page.isHidden("#commands"));
+  await page.click("#zen");
+  await body.fill("");
+  await body.press("/");
+  await page.keyboard.press("Escape");
+  assert.equal(await body.inputValue(), "/");
+  assert.ok(await page.isHidden("#commands"));
+  assert.equal(await page.getAttribute("#zen", "aria-pressed"), "true");
+  await page.keyboard.press("Escape");
+  await body.fill("长文正文。\n\n".repeat(100));
+  await page.waitForFunction(() => document.querySelector("#preview").scrollHeight > 1500);
+  await body.evaluate(el => el.scrollTop = el.scrollHeight);
+  await page.waitForFunction(() => document.querySelector("#preview").scrollTop > 500);
+  await page.click("#link-scroll");
+  const previous = await page.locator("#preview").evaluate(el => el.scrollTop);
+  await body.evaluate(el => el.scrollTop = 0);
+  await page.waitForFunction(() => document.querySelector("#markdown").scrollTop === 0);
+  assert.equal(await page.locator("#preview").evaluate(el => el.scrollTop), previous);
+  assert.deepEqual(errors, []);
+});
+
+test("an upload reports progress and inserts the URL, and dismissing delete never sends it", async t => {
+  let deletes = 0, uploads = 0;
+  const { page, errors } = await setup(t, async (route,url) => {
+    if (route.request().method() === "DELETE") { deletes++; await route.abort(); return true; }
+    if (url.pathname !== "/api/admin/media") return;
+    uploads++;
+    assert.equal(route.request().headers()["x-blog-request"], "1");
+    await json(route, { url: "/uploads/movie.mp4" });
+    return true;
+  });
+  await open(page,"Post A","A OLD BODY");
+  await page.setInputFiles("#video", { name: "movie.mp4", mimeType: "video/mp4", buffer: Buffer.from("demo") });
+  await page.waitForFunction(() => document.querySelector("#markdown").value.includes("/uploads/movie.mp4"));
+  assert.equal(uploads, 1);
+  assert.ok(await page.isHidden("#transfer"));
+  await page.click("#fold-meta");
+  await page.click("#delete");
+  assert.ok(await page.isVisible("#decision[data-danger]"));
+  await page.keyboard.press("Escape");
+  assert.equal(deletes, 0);
+  assert.ok(await page.isHidden("#decision"));
+  assert.deepEqual(errors, []);
+});
+
+test("the writing desk filters, sorts and restores an unsent new manuscript", async t => {
+  const { page, errors } = await setup(t, async (route, u) => {
+    if (u.pathname !== "/api/admin/articles" || u.searchParams.has("slug")) return;
+    await json(route, {articles:[
+      {...articles[0], pubDatetime:"2025-01-05T00:00:00Z", draft:true},
+      {...articles[1], pubDatetime:"2026-01-05T00:00:00Z"},
+    ]});
+    return true;
+  }, {acceptDraft:true});
+  await page.setViewportSize({width:320, height:680});
+  await page.click("#sync");
+  await page.waitForFunction(() => document.querySelector("#syncpill").textContent.includes("全部已同步"));
+  const titles = page.locator(".ptitle");
+  assert.deepEqual(await titles.allTextContents(), ["Post B", "Post A"]);
+  await page.selectOption("#sort", "oldest");
+  assert.deepEqual(await titles.allTextContents(), ["Post A", "Post B"]);
+  await page.fill("#search", "  POST  #blog  ");
+  assert.deepEqual(await titles.allTextContents(), ["Post A"]);
+  await page.click("[data-filter=published]");
+  await page.getByRole("button", {name:"清除筛选"}).click();
+  assert.equal(await page.getAttribute("[data-filter=all]", "aria-pressed"), "true");
+  assert.equal(await page.inputValue("#search"), "");
+  await page.click("#new");
+  await page.fill("#title","New manuscript");
+  await page.fill("#markdown","Body");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+b");
+  assert.equal(await page.inputValue("#markdown"), "**Body**");
+  await page.click("#back");
+  await page.click("[data-filter=local]");
+  assert.deepEqual(await titles.allTextContents(), ["New manuscript"]);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.locator(".post").click();
+  await page.waitForFunction(() => document.querySelector("#markdown").value === "**Body**");
+  assert.deepEqual(errors, []);
+});
+
+test("legacy backups can be restored and exported without overwriting an article named new", async t => {
+  const { page, errors } = await setup(t, null, { acceptDraft: true });
+  // Simulate a pre-existing timestamp backup. The article named 'new' also has
+  // a draft in the legacy slot, which must not be mistaken for a new manuscript.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "blog-draft:new",
+      JSON.stringify({ _slug: "new", title: "Cloud draft" })
+    );
+    localStorage.setItem(
+      "blog-draft:new:12345",
+      JSON.stringify({
+        _slug: null,
+        title: "Older",
+        markdown: "older body",
+        guesthide: true,
+      })
+    );
+  });
+  await page.reload();
+  await page.click("[data-filter=local]");
+  assert.deepEqual(await page.locator(".ptitle").allInnerTexts(), ["Older"]);
+  await page.locator(".post").click();
+  await page.waitForFunction(
+    () => document.querySelector("#markdown").value === "older body"
+  );
+  await page.fill("#markdown", "Updated body");
+  await page.click("#fold-meta");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.click("#export-md"),
+  ]);
+  assert.equal(download.suggestedFilename(), "Older.md");
+  const text = fs.readFileSync(await download.path(), "utf8");
+  assert.match(text, /^---\n/);
+  assert.match(text, /Updated body$/);
+  await page.click("#back");
+  const drafts = await page.evaluate(() =>
+    ["new", "new:12345"].map(k =>
+      JSON.parse(localStorage.getItem("blog-draft:" + k))
+    )
+  );
+  assert.equal(drafts[0].title, "Cloud draft");
+  assert.equal(drafts[1].markdown, "Updated body");
+  assert.equal(drafts[1].guesthide, true);
+  assert.deepEqual(errors, []);
+});
+
+test("declining a restore keeps both drafts accessible after a reload", async t => {
+  const { page, errors } = await setup(t);
+  for (const name of ["Alpha", "Beta"]) {
+    await page.click("#new");
+    await page.fill("#title", name);
+    await page.fill("#markdown", name + " body");
+    await page.click("#back");
+  }
+  await page.reload();
+  await page.click("[data-filter=local]");
+  assert.deepEqual((await page.locator(".ptitle").allTextContents()).sort(), [
+    "Alpha",
+    "Beta",
+  ]);
+  assert.deepEqual(errors, []);
+});
+
+test("mobile loads the GFM preview on demand and leaves raw HTML inert", async t => {
+  const { page, errors } = await setup(t);
+  const loads = [];
+  page.on("request", r => {
+    if (r.url().endsWith("/vendor/editor/preview.js")) loads.push(r.url());
+  });
+  await page.setViewportSize({ width: 320, height: 660 });
+  await page.click("#new");
+  await page.click('[data-md="table"]');
+  assert.match(await page.inputValue("#markdown"), /\| --- \| --- \|/);
+  await page.fill(
+    "#markdown",
+    [
+      "1. First\n2. Second",
+      "- [x] Done\n- [ ] Next",
+      "| A | B | C | D | E |\n| --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 |",
+      "`**literal**`",
+      '<video controls src="/demo.mp4"></video>',
+      "<script>throw Error('unexpected script')</script>",
+      "[unsafe](javascript:alert(1))",
+    ].join("\n\n")
+  );
+  await page.waitForFunction(() =>
+    document.querySelector("#status").innerText.includes("已保存到本机")
+  );
+  assert.equal(loads.length, 0);
+  await page.click("#mode");
+  const preview = page.locator("#preview");
+  await preview.locator('.preview-table[tabindex="0"]').waitFor();
+  assert.equal(loads.length, 1);
+  assert.equal(await preview.locator("th").count(), 5);
+  assert.equal(await preview.locator("ol li").count(), 2);
+  assert.equal(await preview.locator("input:checked:disabled").count(), 1);
+  assert.equal(await preview.locator("code").innerText(), "**literal**");
+  assert.equal(
+    await preview.locator("video[controls]").getAttribute("src"),
+    "/demo.mp4"
+  );
+  assert.equal(await preview.locator("script, a[href]").count(), 0);
+  assert.deepEqual(errors, []);
 });

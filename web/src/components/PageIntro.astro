@@ -1,0 +1,196 @@
+---
+import LakeScene from "@/components/LakeScene.astro";
+import IconArrowRight from "@/assets/icons/IconArrowRight.svg";
+
+type Props = {
+  pageTitle: string;
+  pageDesc?: string;
+  eyebrow: string;
+  side?: boolean;
+  shortcut?: { href: string; label: string };
+};
+const { pageTitle, pageDesc, eyebrow, side, shortcut } = Astro.props;
+---
+
+<header class:list={["page-intro", { side }]}>
+  <div class="moon" aria-hidden="true">
+    <div class="view">
+      <LakeScene cover still />
+    </div>
+    <svg viewBox="0 0 300 230" fill="none">
+      <g stroke="currentColor" stroke-width="1.15" stroke-linecap="round">
+        <path d="M5 156h57c9 0 9 9 0 9H37c-6 0-6 7 0 7h66M18 164h5m33 15h23" />
+        <path d="M220 58h58m-33 8h49m-19-16h12" />
+      </g>
+      <g fill="var(--ink-soft)">
+        <path d="M27 64q10-5 18 1 3-10 16-13-12 7-14 17-9-7-20-5M11 80q7-4 11 0 2-6 10-8-7 4-9 11-5-4-12-3M49 43q5-3 10-1 2-5 9-6-6 2-8 9-5-3-11-2" />
+      </g>
+    </svg>
+  </div>
+  <div class="caption">
+    <p class="chapter" lang="en">
+      {eyebrow}
+    </p>
+    <h1 class:list={{ long: [...pageTitle].length > 5 }}>{pageTitle}</h1>
+    {pageDesc && <p class="intro-desc">{pageDesc}</p>}
+    {shortcut && (
+      <a href={shortcut.href}>
+        {shortcut.label}
+        <IconArrowRight class="size-4" aria-hidden="true" />
+      </a>
+    )}
+  </div>
+</header>
+
+<style>
+  .page-intro {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    gap: 1rem;
+    max-width: calc(var(--measure) + var(--gutter) * 2);
+    margin: 0 auto;
+    padding: 2rem var(--gutter);
+  }
+  .moon {
+    --brass: color-mix(in srgb, #bc9153 70%, var(--rule));
+    position: relative;
+    flex: none;
+    width: min(35%, 15rem);
+    aspect-ratio: 300/230;
+    color: var(--brass);
+  }
+  .view {
+    position: absolute;
+    inset: 3% 14%;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--wash);
+    outline: 1px solid var(--brass);
+    outline-offset: 4px;
+  }
+  .moon :global(.landscape) {
+    object-position: 90% center;
+  }
+  .moon svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    filter: drop-shadow(0 1px var(--paper));
+  }
+  .caption {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .chapter {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+    font: 0.8rem/1.4 var(--ff-editorial);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--wisteria);
+  }
+  .chapter::after {
+    content: "";
+    width: 2.2rem;
+    border-top: 1px solid currentColor;
+    opacity: 0.65;
+  }
+  h1 {
+    margin-block: 0.45rem;
+    font: 600 clamp(2rem, 3.5vw, 2.65rem)/1.35 var(--ff-serif);
+    letter-spacing: 0.14em;
+  }
+  h1.long {
+    font-size: 1.75rem;
+    letter-spacing: 0.03em;
+  }
+  .intro-desc {
+    font-size: 0.9375rem;
+    color: var(--ink-soft);
+    letter-spacing: 0.04em;
+  }
+  .caption a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--wisteria);
+    font-size: 0.88rem;
+    min-height: 2.75rem;
+    margin-top: 0.5rem;
+  }
+  .caption a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.28em;
+  }
+  @media (width < 640px) {
+    .page-intro {
+      padding-block: 1.3rem 1.15rem;
+      gap: 0.5rem;
+    }
+    .moon {
+      width: 41%;
+    }
+    h1 {
+      font-size: 1.85rem;
+      margin-block: 0.25rem;
+    }
+    h1.long {
+      font-size: 1.42rem;
+    }
+    .chapter {
+      font-size: 0.7rem;
+      gap: 0.6rem;
+    }
+    .intro-desc {
+      font-size: 0.85rem;
+    }
+    .caption a {
+      margin: 0 0 -0.4rem;
+      font-size: 0.83rem;
+    }
+    .view {
+      outline-offset: 2px;
+    }
+  }
+  @media (width >= 940px) {
+    .side {
+      display: block;
+      margin: 0;
+      padding: 1.7rem 0;
+      max-width: none;
+      min-width: 0;
+      text-align: center;
+    }
+    .side .moon {
+      width: 100%;
+      margin: 0 auto 2.75rem;
+    }
+    .side .chapter {
+      justify-content: center;
+    }
+    .side .chapter::before {
+      content: "";
+      width: 2.2rem;
+      border-top: 1px solid currentColor;
+      opacity: 0.65;
+    }
+    .side h1 {
+      margin-block: 0.8rem 1rem;
+    }
+    .side h1:not(.long) {
+      padding-inline-start: 0.14em;
+    }
+    .side a {
+      margin-top: 1.35rem;
+    }
+  }
+  @media (width >= 940px) and (height >= 670px) {
+    .side {
+      position: sticky;
+      top: 1.2rem;
+    }
+  }
+</style>

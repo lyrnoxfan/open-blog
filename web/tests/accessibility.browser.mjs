@@ -66,6 +66,8 @@ for (const [name, type] of Object.entries({ chromium, firefox, webkit }))
         1,
         "responsive picture img remains direct child"
       );
+      const strip = page.locator(".zoom-strip");
+      assert.equal(await strip.locator("img").count(), 0);
       await trigger.focus();
       await page.keyboard.press("Enter");
       await page.locator("#img-zoom[open]").waitFor();
@@ -73,6 +75,22 @@ for (const [name, type] of Object.entries({ chromium, firefox, webkit }))
         const img = document.querySelector("#img-zoom img");
         return img.complete && img.naturalWidth > 0;
       });
+      const thumbs = strip.getByRole("button");
+      assert.equal(await thumbs.count(), 3);
+      await thumbs.last().click();
+      assert.equal(await page.getAttribute(".zoom-stage img", "alt"), "tiny");
+      await page.keyboard.press("Home");
+      assert.equal(await thumbs.first().getAttribute("aria-current"), "true");
+      await page.keyboard.press("ArrowRight");
+      await page.waitForFunction(() => {
+        const img = document.querySelector("#img-zoom img");
+        return img.alt === "second" && img.complete && img.naturalWidth > 0;
+      });
+      await page.click(".zoom-scale");
+      assert.equal(await page.getAttribute(".zoom-scale","aria-pressed"),"true");
+      await page.click(".zoom-prev");
+      assert.equal(await page.getAttribute("#img-zoom img","alt"),"first");
+      assert.equal(await page.getAttribute(".zoom-scale","aria-pressed"),"false");
       await page.keyboard.press("Escape");
       await page.locator("#img-zoom[open]").waitFor({ state: "detached" });
       assert.equal(

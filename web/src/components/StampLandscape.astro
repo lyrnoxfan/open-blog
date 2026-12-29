@@ -1,0 +1,186 @@
+---
+import type { Season } from "@/utils/seasons";
+type Props = { season: Season; variant?: number };
+const { season, variant = 0 } = Astro.props;
+---
+
+<svg
+  class={season}
+  style={
+    variant ? { filter: `hue-rotate(${(variant % 23) - 11}deg)` } : undefined
+  }
+  viewBox="0 0 100 122"
+  preserveAspectRatio="none"
+  fill="currentColor"
+>
+  <circle
+    cx={70 + (variant % 14)}
+    cy={36 - (Math.floor(variant / 17) % 10)}
+    r={17 - (Math.floor(variant / 31) % 5)}
+    fill="var(--sun)"
+  />
+  <path
+    fill="white"
+    opacity=".64"
+    d="M40 31h47l-25-1-2-1zm17 10h43l-11-2-12 1zM0 49l55-1-27-2z"
+  />
+  <path
+    opacity=".18"
+    d="M0 38 11 43 21 40 45 55 52 54 65 48 70 50 84 43 90 45 100 39V80H0Z"
+  />
+  <path
+    opacity=".35"
+    d="M0 55 8 54 18 49 25 50 33 46 40 51 43 51 56 59 60 58 80 65 100 53V82H0Z"
+  />
+  <path
+    opacity=".55"
+    d="M100 47 94 53 86 55 79 62 69 63 57 69 51 68 26 78H100Z"
+  />
+  <path d="M0 56Q13 57 28 67L34 66 46 72 66 79H0Z" opacity=".82" />
+  <path d="M100 61 89 69 83 68 73 74 51 79H100Z" />
+  <path fill="var(--mist)" d="M0 79H100V122H0z" />
+  <!-- 水中倒影 -->
+  <path
+    opacity=".18"
+    d="M0 79H100V88L83 86 74 82 61 81 37 82 8 94 0 95zM100 93l-24-2 24-1zM0 97l18-2-18 5zM3 114l40-2 9 1-32 2zM83 106l17-2v3z"
+  />
+  <path
+    fill="var(--sun)"
+    d="M58 83l25-1-12 2zm0 5 19-2 6 2zm0 19 24-2-8 2zm-6 4 28-1-6 2zm6 7 30-2-5 2z"
+  />
+  <path d="M30 40q5-3 10 0 2-5 8-6-6 3-7 9-6-4-11-3M20 47q4-2 7 0 2-4 6-4-4 2-5 6z" />
+  {season === "winter" ? (
+    <g>
+      <path d="M100 80Q86 76 76 79T35 84Q64 83 74 86L50 90H100Z" />
+      <path fill="var(--sun)" d="M63 69h19v10H63Z" />
+      <path
+        d="M55 71l8-10h16l9 10h-5v9H62v-9zm10 1v5h5v-5zm8 0v5h4v-5zM90 54l-4 10h2l-6 9h6l-5 6h15l-5-7h4l-5-8h2z"
+        fill-rule="evenodd"
+      />
+      <path
+        fill="white"
+        d="M54 71l9-12h17l9 12-11-9-13 1zM85 65l5-12 5 12-5-8zM38 84l42-6 18 2zM0 56l14 2 12 8-12-5z"
+      />
+      {Array.from({ length: 34 }, (_, i) => (
+        <circle
+          cx={(i * 31 + variant) % 99}
+          cy={(i * i * 13) % 69}
+          r={i % 3 === 1 ? 1.25 : 0.65}
+          fill="white"
+        />
+      ))}
+    </g>
+  ) : (
+    <g transform={`translate(-${Math.floor(variant / 53) % 22} 0)`}>
+      <path d="M42 96q19 4 37-1l-6 6H48zM56 96q5-14 14 0z" />
+      <path opacity=".45" d="M32 103l47-1-12 2zM44 107l18-1 4 1z" />
+      <path d="M51 96l-1-6-3 4 2-7 4-1 2 7-3-3 2 6zm-5-10 4-4 5 3zM42 102l16-16-9 11z" />
+    </g>
+  )}
+  {season === "spring" && (
+    <g>
+      <path d="M0 6Q18 10 48 0H20L0 2zm7 0q7 9 18 10L11 9zM31 5q13-1 25 8L43 4z" />
+      <path
+        fill="#718764"
+        d="M14 5Q18 1 33 1 23 9 14 5M25 8Q38 5 41 15 30 14 25 8M47 7Q59 5 62 16 52 14 47 7M0 14Q8 21 0 35Z"
+      />
+      {[
+        [9, 8, 1.25],
+        [21, 14, 0.85],
+        [34, 3, 0.65],
+        [48, 10, 0.56],
+      ].map(([x, y, scale]) => (
+        <g transform={`translate(${x} ${y}) scale(${scale})`}>
+          <path d="M0 0Q-3 13 0 26" fill="none" stroke="currentColor" />
+          <path
+            fill="#7650af"
+            d="M0 6Q-11-4-1 0 8-5 0 6M-1 12Q-13 2-2 5 9 0-1 12"
+          />
+          <path
+            fill="#9c76cb"
+            d="M-2 17Q-11 6-2 10 9 4-2 17M-1 22Q-9 11-2 15 6 9-1 22"
+          />
+          <path fill="#bc94e4" d="M0 28Q-7 18-1 20 5 15 0 28" />
+        </g>
+      ))}
+    </g>
+  )}
+  {season === "summer" && (
+    <g>
+      <path d="M0 7Q25 18 63 0H53Q19 13 0 1Z" />
+      {[
+        [6, 7, 1.2],
+        [16, 9, 0.72],
+        [28, 7, 0.55],
+        [40, 3, 0.8],
+        [52, 0, 0.38],
+      ].map(([x, y, scale]) => (
+        <g transform={`translate(${x} ${y}) scale(${scale})`}>
+          <path d="M0 0Q-3 12 4 32" stroke="currentColor" fill="none" />
+          <path
+            fill="#4d8a65"
+            d="M0 2Q8 5 8 18L0 5Q-2 15-7 20ZM0 12Q7 17 7 24L0 15Q0 26-4 31Z"
+          />
+          <path fill="#95ad66" d="M2 25Q7 27 6 42Z" />
+        </g>
+      ))}
+    </g>
+  )}
+  {season === "autumn" && (
+    <g>
+      <path d="M0 1Q23 13 59 0H49Q25 6 8 0ZM9 5Q20 20 34 22L17 11Z" />
+      {[
+        [8, 15, 23, 1],
+        [21, 9, -12, 0.9],
+        [34, 21, -37, 0.8],
+        [43, 4, 20, 1],
+        [55, 7, 40, 0.52],
+        [13, 35, 15, 0.48],
+        [86, 77, 50, 0.44],
+        [69, 111, -23, 0.55],
+      ].map(([x, y, a, s], i) => (
+        <path
+          transform={`translate(${x} ${y}) rotate(${a}) scale(${s})`}
+          fill={i % 2 ? "#d05432" : "#ee9538"}
+          d="M0-10 2-3 8-7 6-1 11-2 6 4 7 7 1 6 0 12-1 6-6 7-5 4-11-2-5-1-8-7-2-3Z"
+        />
+      ))}
+    </g>
+  )}
+</svg>
+
+<style>
+  svg {
+    display: block;
+    height: 100%;
+    width: 100%;
+    color: #4f3d83;
+    --sky: #b1a0de;
+    --mist: #f5eafa;
+    --sun: #fffceb;
+    background: linear-gradient(var(--sky), var(--mist) 55%, var(--sky));
+    border: 0.12em solid var(--surface);
+  }
+  .summer {
+    color: #175263;
+    --sky: #79c2bc;
+    --mist: #e2f5e8;
+  }
+  .autumn {
+    color: #773c4d;
+    --sky: #eb996f;
+    --mist: #ffe9c8;
+    --sun: #fffae6;
+  }
+  .winter {
+    color: #273b67;
+    --sky: #829dcf;
+    --mist: #ecf5ff;
+    --sun: #ffdc91;
+  }
+  :global([data-theme="dark"]) svg {
+    --sky: color-mix(in srgb, currentColor 70%, #aaa4f9);
+    --mist: color-mix(in srgb, currentColor 36%, #ece8ff);
+    opacity: 0.88;
+  }
+</style>

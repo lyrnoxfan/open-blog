@@ -1,31 +1,42 @@
 ---
 /**
- * 正文增强：代码块一键复制 + 图片点击放大。
+ * 正文增强：代码块一键复制、章节链接与分享。
  * 只作用于 #article 内的元素，不引入第三方依赖。
  */
 ---
 
-<dialog id="img-zoom" class="img-zoom" aria-label="查看大图">
-  <button type="button" class="zoom-close" aria-label="关闭大图">
-    关闭
-  </button>
-  <!-- 初始给 1x1 透明占位，避免隐藏状态下的 <img> 没有 src；打开时脚本替换 -->
-  <img
-    alt=""
-    src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-  />
-</dialog>
-
 <p id="site-toast" class="site-toast" role="status" aria-live="polite"></p>
 
 <script>
+  function getCodeLang(pre: HTMLPreElement): string {
+    const raw =
+      pre.dataset.language ||
+      pre
+        .querySelector("code")
+        ?.className.match(/language-([a-z0-9+#-]+)/i)?.[1] ||
+      "";
+    const norm = raw.trim().toLowerCase();
+    if (!norm || norm === "plaintext" || norm === "text" || norm === "txt")
+      return "";
+    return norm;
+  }
+
   function initCopy(root: HTMLElement) {
     root.querySelectorAll<HTMLPreElement>("pre").forEach(pre => {
       if (pre.parentElement?.classList.contains("code-wrap")) return;
       const wrap = document.createElement("div");
-      wrap.className = "code-wrap";
+      const lang = getCodeLang(pre);
+      wrap.className = lang ? "code-wrap has-lang" : "code-wrap";
       pre.replaceWith(wrap);
       wrap.appendChild(pre);
+
+      if (lang) {
+        const badge = document.createElement("span");
+        badge.className = "code-lang";
+        badge.setAttribute("aria-hidden", "true");
+        badge.textContent = lang;
+        wrap.appendChild(badge);
+      }
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -49,42 +60,25 @@
         }, 1600);
       });
       wrap.appendChild(btn);
-    });
-  }
-
-  function initZoom(root: HTMLElement) {
-    const dialog = document.getElementById(
-      "img-zoom"
-    ) as HTMLDialogElement | null;
-    const big = dialog?.querySelector("img");
-    if (!dialog || !big) return;
-    let trigger: HTMLButtonElement | null = null;
-    if (!dialog.dataset.ready) {
-      dialog.dataset.ready = "1";
-      dialog.addEventListener("click", () => dialog.close());
-      dialog.addEventListener("close", () => {
-        if (trigger?.isConnected) trigger.focus();
-      });
-    }
-    root.querySelectorAll<HTMLImageElement>("img").forEach(img => {
-      if (img.dataset.zoom || img.closest("a, button")) return;
-      img.dataset.zoom = "1";
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "image-zoom-trigger";
-      button.setAttribute(
-        "aria-label",
-        img.alt ? `查看大图：${img.alt}` : "查看大图"
-      );
-      const target = img.closest("picture") || img;
-      target.replaceWith(button);
-      button.appendChild(target);
-      button.addEventListener("click", () => {
-        trigger = button;
-        big.src = img.currentSrc || img.src;
-        big.alt = img.alt;
-        dialog.showModal();
-      });
+      const lines = pre.querySelectorAll("code > .line").length;
+      if (lines > 18) {
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "code-expand";
+        const expand = (value: boolean) => {
+          wrap.classList.toggle("folded", !value);
+          toggle.setAttribute("aria-expanded", String(value));
+          toggle.textContent = value ? "收起代码 ↑" : `展开全部 ${lines} 行 ↓`;
+        };
+        expand(false);
+        toggle.addEventListener("click", () => {
+          const collapsed = wrap.classList.contains("folded");
+          pre.scrollTop = 0;
+          expand(collapsed);
+          if (!collapsed) wrap.scrollIntoView({ block: "nearest" });
+        });
+        wrap.append(toggle);
+      }
     });
   }
 
@@ -155,7 +149,6 @@
     const root = document.getElementById("article");
     if (!root) return;
     initCopy(root);
-    initZoom(root);
     initHeadingLinks(root);
     initShare();
   }
@@ -165,30 +158,28 @@
 </script>
 
 <style is:global>
-  #article .image-zoom-trigger {
+  #article .code-wrap pre {
+    counter-reset: loc;
+  }
+  #article .astro-code code > .line::before {
+    counter-increment: loc;
+    content: counter(loc);
+    display: inline-block;
+    width: 3ch;
+    margin-right: 1rem;
+    text-align: right;
+    user-select: none;
+    opacity: 0.78;
+  }
+  #article .code-wrap.folded pre {
+    max-height: 24rem;
+  }
+  #article .code-expand {
     display: block;
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: zoom-in;
-  }
-  #article .image-zoom-trigger img {
-    margin-block: 0;
-  }
-  #article .image-zoom-trigger:focus-visible,
-  .zoom-close:focus-visible {
-    outline: 2px solid var(--wisteria);
-    outline-offset: 4px;
-  }
-  .zoom-close {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    padding: 0.4rem 0.8rem;
-    border-radius: 999px;
-    background: var(--surface);
-    color: var(--ink);
+    min-height: 2.75rem;
+    margin: -0.5rem auto 1rem;
+    color: var(--wisteria);
+    font-size: 0.85rem;
   }
   #article .heading-anchor {
     margin-inline-start: 0.45em;

@@ -1,38 +1,24 @@
-/*
- * 藤笺 · 设计令牌（唯一来源）
- * ---------------------------------------------------------------
- * 纸：冷灰浅底；墨：冷灰近黑；藤：紫藤主色（交互，冷紫）；印：冷红（印章 / 置顶 / 签名）。
- * 白天模式不用暖色：纸、墨、分隔线、阴影一律冷灰系。
- * 组件只引用这里的变量或 Tailwind 主题色，不写死颜色。
- *
- * 另有三处无法引用本文件，各存一份同名副本，改色时请一起改：
- *   functions/_middleware.js          密码页
- *   public/desk/index.html          写作台
- *   src/utils/og-templates/letter.js  分享图
- */
-
-/* 浅色：冷灰浅底（无暖色） */
+/* 藤笺 · 日间浅藤纸，夜间墨紫。修改纸色时同步 Layout 的首帧 theme-color。 */
 :root,
 html[data-theme="light"] {
   color-scheme: light;
 
-  --paper: #faf6ef;
-  --paper-deep: #efe9de;
-  --surface: #fffdf9;
-  --ink: #1e293b;
-  --ink-soft: #475569;
-  --ink-faint: #66788d;
-  --rule: #dfe5eb;
-  --rule-strong: #c3ccd6;
+  --paper: #faf9fc;
+  --paper-deep: #efedf6;
+  --surface: #ffffff;
+  --ink: #282538;
+  --ink-soft: #59576b;
+  --ink-faint: #706d80;
+  --rule: #e6e3ed;
+  --rule-strong: #cbc5d9;
 
-  --wisteria: #67498f;
-  --wisteria-deep: #523677;
-  --wisteria-soft: #e7ddf0;
-  --wisteria-mist: #f3edf3;
-  --seal: #b02a3c;
+  --wisteria: #6949a0;
+  --wisteria-deep: #523286;
+  --wisteria-soft: #ede7fa;
+  --wisteria-mist: #f4f0fc;
+  --seal: #b53746;
   --seal-soft: #f8e6e8;
   --highlight: #e3d7f4;
-  --tape: rgb(196 176 222 / 55%);
 
   /* 紫藤：花穗五档（花梗 → 花尖由深到浅）、花苞、藤蔓、叶 */
   --w0: #5d4291;
@@ -45,38 +31,34 @@ html[data-theme="light"] {
   --leaf: #6e8f71;
   --leaf-2: #93ac97;
 
-  /* 信纸横格线 */
-  --lines: rgb(103 73 143 / 6%);
-
-  --shadow-sm: 0 1px 2px rgb(30 41 59 / 8%), 0 2px 8px rgb(30 41 59 / 8%);
+  --shadow-sm: 0 3px 16px rgb(50 30 82 / 5%);
   --shadow-md:
-    0 2px 3px rgb(30 41 59 / 8%), 0 14px 30px -18px rgb(15 23 42 / 30%);
+    0 8px 26px -8px rgb(56 35 91 / 11%), 0 2px 4px rgb(56 35 91 / 3%);
   --shadow-lg:
     0 3px 6px rgb(30 41 59 / 10%), 0 24px 44px -20px rgb(15 23 42 / 36%);
-  --grain-opacity: 0.06;
+  --grain-opacity: 0.026;
 }
 
-/* 深色：灯下旧信——暖褐纸底叠烛光、暖米白墨色，紫藤化月光 */
+/* 夜间 */
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --paper: #171411;
-  --paper-deep: #211c17;
-  --surface: #231d18;
-  --ink: #ece1cc;
-  --ink-soft: #b6a78f;
-  --ink-faint: #847561;
-  --rule: #382c20;
-  --rule-strong: #4a3a2b;
+  --paper: #191822;
+  --paper-deep: #211f2e;
+  --surface: #242331;
+  --ink: #f0edf9;
+  --ink-soft: #c5bfd5;
+  --ink-faint: #aaa5bb;
+  --rule: #393649;
+  --rule-strong: #524d67;
 
-  --wisteria: #b8a3df;
-  --wisteria-deep: #cab6f0;
-  --wisteria-soft: #3a2f3f;
-  --wisteria-mist: #2b2326;
-  --seal: #d9884a;
-  --seal-soft: #432e1d;
+  --wisteria: #c1a7fa;
+  --wisteria-deep: #d8c6ff;
+  --wisteria-soft: #403556;
+  --wisteria-mist: #302a43;
+  --seal: #f58f9e;
+  --seal-soft: #512737;
   --highlight: #42355f;
-  --tape: rgb(170 150 200 / 28%);
 
   /* 夜里的紫藤：降饱和、提价光，像月光照在花上 */
   --w0: #8268b8;
@@ -89,23 +71,20 @@ html[data-theme="dark"] {
   --leaf: #5d6a47;
   --leaf-2: #4d5839;
 
-  --lines: rgb(217 136 74 / 7%);
-
-  /* 烛光晕：用于 body::after 在暗色下叠一层暖光 */
-  --candle: rgb(255 200 120 / 6%);
-
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
   --shadow-md: 0 2px 4px rgb(0 0 0 / 30%), 0 14px 32px -16px rgb(0 0 0 / 65%);
   --shadow-lg: 0 4px 8px rgb(0 0 0 / 35%), 0 24px 46px -18px rgb(0 0 0 / 75%);
-  --grain-opacity: 0.045;
+  --grain-opacity: 0.025;
 }
 
 :root {
   /* 标题用宋体系衬线（信笺感），正文用无衬线（手机长读更清楚） */
+  --ff-local-serif:
+    "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong",
+    "Noto Serif CJK SC", Georgia, serif;
   --ff-serif:
-    "Noto Serif SC Hero", "Noto Serif SC Variable", "Noto Serif SC",
-    "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia,
-    serif;
+    "Noto Serif SC Hero", "Noto Serif SC Titles", "Noto Serif SC Variable",
+    var(--ff-local-serif);
   --ff-sans:
     system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans",
     "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
@@ -113,7 +92,7 @@ html[data-theme="dark"] {
   --ff-hand: "Caveat", var(--ff-serif);
   --ff-sig: "Oooh Baby", "Caveat", var(--ff-serif);
   --ff-mono:
-    var(--font-google-sans-code), ui-monospace, "SFMono-Regular", "Menlo",
+    "Google Sans Code Variable", ui-monospace, "SFMono-Regular", "Menlo",
     monospace;
 
   --radius-sm: 0.5rem;
@@ -121,12 +100,12 @@ html[data-theme="dark"] {
   --radius-lg: 1.25rem;
   --measure: 44rem; /* 正文栏宽 ≈ 38 个汉字 @17px */
   --gutter: 1.25rem;
+  --journal-width: 60rem;
   /* —— 动效令牌 —— */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
   --dur: 180ms;
-  --dur-fast: 120ms;
   --dur-slow: 320ms;
   --dock-h: 4.25rem;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -135,6 +114,12 @@ html[data-theme="dark"] {
 @media (width >= 640px) {
   :root {
     --gutter: 1.5rem;
+  }
+}
+
+@media (width >= 800px) {
+  :root {
+    --dock-h: 0rem;
   }
 }
 
@@ -159,4 +144,80 @@ html[data-theme="dark"] {
   --color-wisteria-mist: var(--wisteria-mist);
   --color-seal: var(--seal);
   --color-seal-soft: var(--seal-soft);
+}
+
+/* 四季刊。仅覆盖有画景的页面，正文纸色仍可在阅读设置中独立选择。 */
+:root {
+  --ff-editorial: Georgia, "Times New Roman", serif;
+  --folio-gutter: clamp(2rem, 4.5vw, 6rem);
+  --head-height: 5.125rem;
+  --wash: #faf7fd;
+  --art-pos: 64%;
+}
+@media (height <= 800px), (width < 1100px) {
+  :root {
+    --head-height: 4.25rem;
+  }
+}
+@media (width < 800px) {
+  :root {
+    --folio-gutter: 5.6vw;
+  }
+}
+html[data-season] {
+  --ink: #28241f;
+  --ink-soft: #625e56;
+  --ink-faint: #6d695e;
+  --rule: #ded7e2;
+  --paper: #fdfcfa;
+  --seal: #ad402b;
+}
+html[data-season="summer"] {
+  --wisteria: #27614f;
+  --wisteria-deep: #1d493c;
+  --wisteria-soft: #d9ebe1;
+  --wisteria-mist: #ecf3ec;
+  --wash: #f7f7e9;
+  --paper: #f9faf3;
+  --rule: #d7dfd3;
+  --rule-strong: #acc6b3;
+  --art-pos: 62%;
+}
+html[data-season="autumn"] {
+  --wisteria: #a03a20;
+  --wisteria-deep: #7e2715;
+  --wisteria-soft: #f7e0d2;
+  --wisteria-mist: #fbefe7;
+  --wash: #faebd9;
+  --paper: #fcfaf4;
+  --rule: #dbd6cb;
+  --rule-strong: #cebfaf;
+  --art-pos: 60%;
+}
+html[data-season="winter"] {
+  --wisteria: #485f7d;
+  --wisteria-deep: #334966;
+  --wisteria-soft: #dee8f3;
+  --wisteria-mist: #eef2f7;
+  --wash: #eef3f6;
+  --paper: #fafaf7;
+  --rule: #d6dce2;
+  --rule-strong: #b5c4d6;
+  --art-pos: 61%;
+}
+html[data-season][data-theme="dark"] {
+  --paper: #191e2b;
+  --surface: #222937;
+  --paper-deep: #202735;
+  --ink: #f2ebde;
+  --ink-soft: #c9c9cf;
+  --ink-faint: #b4b6c2;
+  --rule: #41495a;
+  --rule-strong: #586276;
+  --wash: #131b2e;
+  --wisteria: #efbf90;
+  --wisteria-deep: #ffdab4;
+  --wisteria-soft: #39384a;
+  --wisteria-mist: #2a3143;
+  --seal: #ee9e86;
 }

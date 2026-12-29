@@ -1,0 +1,336 @@
+---
+import type { CollectionEntry } from "astro:content";
+import IconChevronLeft from "@/assets/icons/IconChevronLeft.svg";
+import IconChevronRight from "@/assets/icons/IconChevronRight.svg";
+import { getPath } from "@/utils/getPath";
+import { toZoned } from "@/utils/date";
+
+type Props = { posts: CollectionEntry<"blog">[] };
+
+// 只取本次构建中读者可见的篇目。日期依文章时区，客户端无需重新推算。
+const entries = Astro.props.posts.map(({ data, id, filePath }) => [
+  toZoned(data.pubDatetime, data.timezone).format("YYYY-MM-DD"),
+  data.title,
+  getPath(id, filePath),
+]);
+---
+
+<section
+  id="calendar"
+  class="almanac"
+  aria-label="笺历，按日期阅读"
+  data-entries={JSON.stringify(entries)}
+>
+  <header>
+    <h2>笺历</h2>
+    <div class="turn">
+      <button type="button" aria-label="上一个有文章的月份">
+        <IconChevronLeft aria-hidden="true" class="size-4" />
+      </button>
+      <button type="button" aria-label="下一个有文章的月份">
+        <IconChevronRight aria-hidden="true" class="size-4" />
+      </button>
+    </div>
+  </header>
+  <div class="leaf">
+    <div class="land">
+      <svg viewBox="0 0 220 74" fill="currentColor" aria-hidden="true">
+        <circle cx="151" cy="32" r="19" fill="var(--seal)" opacity=".25" />
+        <path
+          opacity=".18"
+          d="M0 63 41 57 65 46 78 48 105 30 119 36 130 35 160 48 220 22V74H0Z"
+        />
+        <path
+          opacity=".22"
+          d="M25 67 69 52 91 55 117 42 156 53 181 37 199 42 220 27V74Z"
+        />
+        <path
+          opacity=".32"
+          d="M89 68 151 58 169 49 176 50 199 40 220 43V74H89Z"
+        />
+        <path opacity=".56" d="M146 69 183 57 192 59 220 45V74H133Z" />
+        <path d="M58 28q8-1 11 3 4-7 13-8-9 4-12 12-4-5-12-7M85 17q4-2 8 1 2-5 10-6-7 3-9 9Z" />
+      </svg>
+      <p aria-live="polite"></p>
+    </div>
+    <div class="week" aria-hidden="true">
+      {Array.from("一二三四五六日", day => (
+        <span>{day}</span>
+      ))}
+    </div>
+    <div class="days"></div>
+    <div class="letters" aria-live="polite"></div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>(".almanac")!;
+  const entries: [string, string, string][] = JSON.parse(root.dataset.entries!);
+  const months = [...new Set(entries.map(([date]) => date.slice(0, 7)))].sort();
+  const [prev, next] = root.querySelectorAll("button");
+  const days = root.querySelector<HTMLElement>(".days")!;
+  const letters = root.querySelector<HTMLElement>(".letters")!;
+  let index = months.length - 1;
+
+  function turn(to: number, requested?: string) {
+    if (!months[to]) return;
+    index = to;
+    const month = months[index];
+    const [y, m] = month.split("-").map(Number);
+    const monthLabel = y + " 年 " + m + " 月";
+    const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const offset = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+    const posts = entries.filter(([date]) => date.startsWith(month));
+    const initial = posts.some(([date]) => date === requested)
+      ? requested
+      : posts[0][0];
+    root.querySelector(".land p")!.textContent = monthLabel;
+    prev.setAttribute("aria-disabled", String(index === 0));
+    next.setAttribute("aria-disabled", String(index === months.length - 1));
+    days.replaceChildren();
+    days.style.setProperty("--rows", String(Math.ceil((offset + count) / 7)));
+
+    for (let day = 1; day <= count; day++) {
+      const date = month + "-" + String(day).padStart(2, "0");
+      const matches = posts.filter(([d]) => d === date);
+      const cell = document.createElement(matches.length ? "button" : "span");
+      if (day === 1) cell.style.gridColumnStart = String(offset + 1);
+      cell.textContent = String(day);
+      days.append(cell);
+      if (!matches.length) {
+        cell.setAttribute("aria-hidden", "true");
+        continue;
+      }
+
+      cell.setAttribute(
+        "aria-label",
+        monthLabel + " " + day + " 日，" + matches.length + " 篇"
+      );
+      cell.setAttribute("aria-pressed", "false");
+      const select = () => {
+        days
+          .querySelector('[aria-pressed="true"]')
+          ?.setAttribute("aria-pressed", "false");
+        cell.setAttribute("aria-pressed", "true");
+        letters.dataset.day = date;
+        letters.replaceChildren();
+        for (const [, title, href] of matches) {
+          const link = document.createElement("a");
+          link.href = href;
+          const label = document.createElement("span");
+          label.textContent = day + " 日";
+          link.append(label, title);
+          letters.append(link);
+        }
+      };
+      cell.addEventListener("click", select);
+      if (initial === date) select();
+    }
+  }
+  prev.addEventListener("click", () => turn(index - 1));
+  next.addEventListener("click", () => turn(index + 1));
+  const requested = new URLSearchParams(location.search).get("day") ?? "";
+  if (entries.some(([date]) => date === requested)) {
+    turn(months.indexOf(requested.slice(0, 7)), requested);
+  } else turn(index);
+
+  // 仅从笺历进入文章时，沿用站内返回按钮的约定带回所选日期。
+  letters.addEventListener("click", event => {
+    if (!(event.target instanceof Element && event.target.closest("a"))) return;
+    try {
+      sessionStorage.setItem(
+        "backUrl",
+        "/archives/?day=" + letters.dataset.day + "#calendar"
+      );
+    } catch {
+      // 禁用存储时仍能正常打开文章。
+    }
+  });
+</script>
+
+<style>
+  @media (scripting: none) {
+    .almanac {
+      display: none;
+    }
+  }
+  .almanac {
+    scroll-margin-top: 1.5rem;
+    width: min(100%, 26rem);
+    min-width: 0;
+    justify-self: center;
+  }
+  header,
+  .turn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header {
+    gap: 1rem;
+    margin-bottom: 1.1rem;
+  }
+  h2 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+  header::before {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+    order: 1;
+  }
+  .turn {
+    order: 2;
+    gap: 0.25rem;
+  }
+  button {
+    color: var(--wisteria);
+    width: 2.5rem;
+    height: 2.5rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+  }
+  button[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+  }
+  button:not([aria-disabled="true"]):hover {
+    background: var(--wisteria-soft);
+  }
+  .leaf {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    position: relative;
+  }
+  .leaf::before,
+  .leaf::after {
+    content: "";
+    position: absolute;
+    top: -0.48rem;
+    left: 13%;
+    height: 1.05rem;
+    width: 0.38rem;
+    border-radius: 0.4rem;
+    background: linear-gradient(to right, var(--w1), var(--w3), var(--w1));
+    box-shadow: 0 2px 2px #30165433;
+  }
+  .leaf::after {
+    left: auto;
+    right: 13%;
+  }
+  .land {
+    position: relative;
+    overflow: hidden;
+    border-radius: inherit;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    background: linear-gradient(
+      130deg,
+      var(--wisteria-mist),
+      var(--wisteria-soft)
+    );
+    padding: 1.2rem 1.45rem;
+  }
+  .leaf::before {
+    z-index: 1;
+  }
+  .land svg {
+    mask-image: linear-gradient(90deg, transparent, #000 36%);
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: 100%;
+    color: var(--wisteria);
+  }
+  .land p {
+    position: relative;
+    font: 600 1.28rem/1.5 var(--ff-serif);
+    letter-spacing: 0.04em;
+  }
+  .week,
+  .days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    justify-items: center;
+    align-items: center;
+    margin-inline: 4%;
+    font-variant-numeric: tabular-nums;
+  }
+  .week {
+    font-size: 0.75rem;
+    color: var(--ink-soft);
+    margin-top: 0.7rem;
+  }
+  .days {
+    margin-block: 0.3rem 0.9rem;
+    min-height: 13rem;
+    grid-template-rows: repeat(var(--rows, 5), 1fr);
+    font-size: 0.9rem;
+    color: var(--ink-faint);
+  }
+  .days :global(button) {
+    display: grid;
+    place-items: center;
+    position: relative;
+    border-radius: 50%;
+    width: min(2.2rem, 100%);
+    aspect-ratio: 1;
+    color: var(--wisteria-deep);
+    background: var(--wisteria-mist);
+    font-weight: 600;
+  }
+  .days :global(button::after) {
+    content: "";
+    position: absolute;
+    width: 0.22rem;
+    height: 0.22rem;
+    bottom: 0.19rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .days :global(button:hover) {
+    background: var(--wisteria-soft);
+  }
+  .days :global(button[aria-pressed="true"]) {
+    background: var(--wisteria);
+    color: var(--surface);
+  }
+  .letters {
+    margin-inline: 1.25rem;
+    border-top: 1px dashed var(--rule-strong);
+    padding-block: 0.35rem;
+    min-height: 4rem;
+  }
+  .letters :global(a) {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    font: 600 1rem/1.6 var(--ff-serif);
+    overflow-wrap: anywhere;
+  }
+  .letters :global(a:hover) {
+    color: var(--wisteria);
+  }
+  .letters :global(span) {
+    flex: none;
+    font: 500 0.8rem var(--ff-sans);
+    color: var(--wisteria);
+  }
+  .letters :global(a::after) {
+    content: "";
+    margin-inline-start: auto;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-top: 1.5px solid var(--wisteria);
+    border-right: 1.5px solid var(--wisteria);
+    transform: rotate(45deg);
+  }
+</style>

@@ -1,12 +1,25 @@
 ---
 import IconMoon from "@/assets/icons/IconMoon.svg";
 import IconSunHigh from "@/assets/icons/IconSunHigh.svg";
-import IconRss from "@/assets/icons/IconRss.svg";
+import IconShuffle from "@/assets/icons/IconShuffle.svg";
 import IconSearch from "@/assets/icons/IconSearch.svg";
+import IconWisteria from "@/assets/icons/IconWisteria.svg";
+import IconFeather from "@/assets/icons/IconFeather.svg";
 import { SITE } from "@/config";
+import { getCollection } from "astro:content";
+import postFilter from "@/utils/postFilter";
 
 const { pathname } = Astro.url;
-const aboutActive = pathname.replace(/\/$/, "") === "/about";
+const section = pathname.split("/")[1];
+const links = [
+  ["", "卷首"],
+  ["posts", "文集"],
+  ["tags", "类目"],
+  ["archives", "书目"],
+  ["about", "关于"],
+];
+const isGuest = process.env.GUEST_BUILD === "1";
+const hasPosts = (await getCollection("blog", postFilter)).length > 0;
 ---
 
 <a
@@ -16,155 +29,260 @@ const aboutActive = pathname.replace(/\/$/, "") === "/about";
 >
   径至正文
 </a>
-<header class="site-head app-layout">
-  <a
-    href="/"
-    class="brand"
-    aria-label={`${SITE.seal} · ${SITE.title}，返回首页`}
-  >
-    <span class="seal">{SITE.seal}</span>
-    <span class="brand-name">
-      My Blog<span class="brand-sub"> · 藤笺</span>
-    </span>
-  </a>
-  <nav aria-label="站点" class="site-nav">
-    <a
-      href="/about/"
-      class:list={["site-link", { "is-on": aboutActive }]}
-      aria-current={aboutActive ? "page" : undefined}
-    >
-      关于
+<header class="masthead">
+  <div class="site-head app-layout">
+    <a href="/" class="brand" aria-label={`藤笺 ${SITE.author}，返回首页`}>
+      <IconWisteria class="brand-flower" aria-hidden="true" />
+      <span class="brand-name">藤笺</span>
+      <span class="brand-sub">{SITE.author}</span>
     </a>
-    <button
-      type="button"
-      id="command-open"
-      class="site-icon"
-      title="快速跳转 (Ctrl / ⌘ K)"
-      aria-label="打开快速跳转"
-    >
-      <IconSearch class="size-5" aria-hidden="true" />
-    </button>
-    <a href="/rss.xml" class="site-icon site-rss" title="订阅">
-      <IconRss class="size-5" aria-hidden="true" />
-      <span class="sr-only">订阅</span>
-    </a>
-    {SITE.lightAndDarkMode && (
-      <button
-        type="button"
-        id="theme-btn"
-        class="site-icon relative"
-        title="昼夜互换"
-        aria-label="切换昼夜模式"
-      >
-        <IconMoon class="absolute size-5 scale-100 rotate-0 transition-transform duration-300 dark:scale-0 dark:-rotate-90" />
-        <IconSunHigh class="absolute size-5 scale-0 rotate-90 transition-transform duration-300 dark:scale-100 dark:rotate-0" />
-      </button>
-    )}
-  </nav>
+    <nav aria-label="站点" class="site-nav">
+      {links.map(
+        ([slug, label]) =>
+          (hasPosts || !slug || slug === "about") && (
+            <a
+              href={slug ? `/${slug}/` : "/"}
+              class="site-link"
+              aria-current={section === slug ? "page" : undefined}
+            >
+              {label}
+            </a>
+          )
+      )}
+    </nav>
+    <div class="site-actions">
+      {hasPosts && (
+        <button
+          type="button"
+          id="command-open"
+          class="site-icon"
+          title="快速跳转 (Ctrl / ⌘ K)"
+          aria-label="打开快速跳转"
+        >
+          <IconSearch class="size-4.5 shrink-0" aria-hidden="true" />
+        </button>
+      )}
+      {SITE.lightAndDarkMode && (
+        <button
+          type="button"
+          id="theme-btn"
+          class="site-icon relative"
+          title="昼夜互换"
+          aria-label="切换昼夜模式"
+        >
+          <IconMoon class="absolute size-5 scale-100 rotate-0 transition-transform duration-300 dark:scale-0 dark:-rotate-90" />
+          <IconSunHigh class="absolute size-5 scale-0 rotate-90 transition-transform duration-300 dark:scale-100 dark:rotate-0" />
+        </button>
+      )}
+      {hasPosts && (
+        <a
+          href="/random/"
+          class="random-link"
+          aria-label="随读，随机读一篇"
+          title="随机读一篇"
+        >
+          <IconShuffle class="size-4.5" aria-hidden="true" />
+          <span>随读</span>
+        </a>
+      )}
+      {!isGuest && (
+        <a
+          href={import.meta.env.DEV ? "/desk/index.html" : "/desk/"}
+          class="write-link"
+        >
+          <IconFeather class="size-4" aria-hidden="true" />
+          执笔
+        </a>
+      )}
+    </div>
+  </div>
 </header>
 
 <style>
-  .site-head {
+  .masthead {
     position: relative;
     z-index: 10;
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  .site-head,
+  .brand,
+  .site-nav,
+  .site-actions,
+  .site-link,
+  .site-icon,
+  .write-link {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-block: 1rem;
   }
-  @media (width >= 640px) {
-    .site-head {
-      padding-block: 1.5rem;
-    }
+  .site-head {
+    --measure: 100%;
+    padding-inline: var(--folio-gutter);
+    min-height: calc(var(--head-height) - 1px);
+    justify-content: space-between;
+    gap: 1.25rem;
+    white-space: nowrap;
   }
   .brand {
-    min-width: 0;
-    white-space: nowrap;
-    display: flex;
+    gap: 0.55rem;
     min-height: 2.75rem;
-    align-items: center;
-    gap: 0.65rem;
-    border-radius: 0.5rem;
   }
-  .brand .seal {
-    transform-origin: 70% 70%;
-    transition: transform 300ms var(--ease-out);
+  .brand-flower {
+    width: 2.25rem;
+    height: 2.625rem;
+    color: var(--wisteria);
+    transform-origin: 50% 10%;
+    transition: transform var(--dur-slow) var(--ease-spring);
   }
-  .brand:hover .seal {
-    transform: rotate(0deg) scale(1.06);
+  .brand:hover .brand-flower {
+    transform: rotate(-10deg);
   }
   .brand-name {
-    color: var(--ink);
-    font-family: var(--ff-serif);
-    font-size: 1.125rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    font: 700 1.85rem/1.2 var(--ff-serif);
+    letter-spacing: 0.1em;
   }
   .brand-sub {
+    margin-left: 0.25rem;
+    padding-left: 0.9rem;
+    border-left: 1px solid var(--rule-strong);
     color: var(--ink-soft);
-    font-weight: 500;
+    font: 0.75rem/1.2 var(--ff-editorial);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
   }
   .site-nav {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.9375rem;
+    gap: clamp(0.65rem, 2.6vw, 3.75rem);
   }
   .site-link {
-    white-space: nowrap;
-    display: inline-flex;
+    position: relative;
+    justify-content: center;
     min-height: 2.75rem;
-    align-items: center;
-    border-radius: 999px;
-    padding-inline: 0.85rem;
+    padding-inline: 0.25rem;
+    letter-spacing: 0.08em;
+    font: 400 1rem/1.4 var(--ff-serif);
     color: var(--ink-soft);
-    letter-spacing: 0.06em;
-    transition:
-      color var(--dur) ease,
-      background-color var(--dur) ease;
+    transition: color var(--dur);
   }
   .site-link:hover,
-  .site-link.is-on {
+  .site-link[aria-current] {
     color: var(--wisteria);
   }
-  .site-link.is-on {
-    background: var(--wisteria-soft);
+  .site-link[aria-current] {
+    font-weight: 600;
+  }
+  .site-link[aria-current]::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
   }
   .site-icon {
-    display: inline-flex;
     width: 2.75rem;
     height: 2.75rem;
-    align-items: center;
     justify-content: center;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    padding: 0;
+    border-radius: 50%;
     color: var(--ink-soft);
     transition:
-      color var(--dur) ease,
-      background-color var(--dur) ease;
+      color var(--dur),
+      background-color var(--dur),
+      border-color var(--dur),
+      box-shadow var(--dur);
   }
   .site-icon:hover {
-    background: var(--paper-deep);
+    background: var(--wisteria-mist);
     color: var(--wisteria);
   }
-  .site-rss {
-    display: none;
+  .random-link,
+  .write-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding-inline: 0.7rem;
+    gap: 0.42rem;
+    font-size: 0.875rem;
+    letter-spacing: 0.06em;
   }
-  @media (width < 400px) {
-    .brand-sub {
+  .random-link::before {
+    content: "";
+    width: 1px;
+    height: 1.25rem;
+    background: var(--rule-strong);
+    margin-right: 0.45rem;
+  }
+  .write-link {
+    color: var(--wisteria);
+    padding-right: 0;
+  }
+  .random-link:hover,
+  .write-link:hover {
+    color: var(--wisteria-deep);
+  }
+  @media (800px <= width < 1120px) {
+    .site-nav {
+      gap: 1rem;
+    }
+    .brand-sub,
+    .random-link span,
+    .random-link::before {
       display: none;
     }
     .site-head {
       gap: 0.5rem;
     }
+    .write-link {
+      padding-left: 0.4rem;
+    }
   }
-  @media (width >= 640px) {
-    .site-rss {
-      display: inline-flex;
+  @media (width >= 800px) {
+    .site-head {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+    }
+    .brand {
+      justify-self: start;
+    }
+    .site-actions {
+      justify-self: end;
+    }
+  }
+  @media (width < 800px) {
+    .site-head {
+      min-height: calc(var(--head-height) - 1px);
+      gap: 0.5rem;
+    }
+    .site-nav {
+      margin-inline-start: auto;
+    }
+    .site-link:not([href="/about/"]),
+    .write-link {
+      display: none;
+    }
+    .brand-name {
+      font-size: 1.3rem;
+    }
+    .brand-flower {
+      width: 1.85rem;
+      height: 2.1rem;
+    }
+    .brand-sub {
+      font-size: 0.625rem;
+      padding-left: 0.6rem;
+    }
+    .random-link span,
+    .random-link::before {
+      display: none;
+    }
+    .site-actions {
+      margin-inline-end: -0.5rem;
+    }
+  }
+  @media (width < 415px) {
+    .brand-sub {
+      display: none;
     }
   }
 </style>

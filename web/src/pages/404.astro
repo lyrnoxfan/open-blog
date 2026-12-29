@@ -2,9 +2,15 @@
 import Layout from "@/layouts/Layout.astro";
 import Header from "@/components/Header.astro";
 import { SITE } from "@/config";
+import { getCollection } from "astro:content";
+import postFilter from "@/utils/postFilter";
+const hasPosts = (await getCollection("blog", postFilter)).length > 0;
 ---
 
-<Layout title={`404 | ${SITE.title}`}>
+<Layout
+  title={`404 | ${SITE.title}`}
+  canonicalURL={new URL("/404.html", Astro.url).href}
+>
   <Header />
   <main
     id="main-content"
@@ -16,18 +22,59 @@ import { SITE } from "@/config";
         <span class="pm-b">退</span>
         <span class="pm-s">404</span>
       </span>
+      <svg class="lost" viewBox="0 0 300 115" aria-hidden="true" fill="none">
+        <path
+          d="M4 88Q32 73 57 80C140 115 144 21 96 45S102 149 212 47"
+          stroke="var(--w2)"
+          stroke-width="1.5"
+          stroke-dasharray="4 6"
+          stroke-linecap="round"
+        />
+        <g transform="translate(164 27) rotate(-14)">
+          <rect
+            width="77"
+            height="52"
+            rx="5"
+            fill="var(--wisteria-mist)"
+            stroke="var(--wisteria)"
+          />
+          <path
+            d="M1 50 38 20 76 50"
+            fill="var(--wisteria-soft)"
+            stroke="var(--w3)"
+          />
+          <path
+            d="M1 3 38 33 76 3"
+            fill="var(--surface)"
+            stroke="var(--wisteria)"
+          />
+          <circle cx="38" cy="31" r="7" fill="var(--seal)" />
+          <path d="M35 34q0-7 7-7-1 8-7 7" fill="var(--surface)" />
+        </g>
+        <path
+          d="M55 15q11 2 16 12 1-8 14-9-10 2-15 14-8-13-15-17M34 27q10 2 12 8 4-4 11-4-8 4-12 9-4-10-11-13"
+          fill="var(--w1)"
+        />
+      </svg>
       <p class="font-hand text-2xl text-seal">Return to sender ·</p>
       <h1 class="mt-3 text-6xl font-semibold tracking-wider text-ink">404</h1>
-      <p class="mt-4 font-serif text-lg">所寻之页，已不在此</p>
-      <p class="mt-1 text-sm text-ink-soft">或已迁去，或从未有过。</p>
+      <p class="mt-4 font-serif text-lg">一封迷路的信</p>
+      <p class="mt-1 text-sm text-ink-soft">这页可能搬了家，或是地址写错了。</p>
       <div class="mt-7 flex justify-center gap-3">
         <a href="/" class="btn btn-primary">
           回卷首
         </a>
-        <a href="/search/" class="btn">
-          寻章
+        <a href={hasPosts ? "/search/" : "/about/"} class="btn">
+          {hasPosts ? "寻章" : "关于我"}
         </a>
       </div>
     </div>
   </main>
 </Layout>
+
+<style>
+  .lost {
+    width: 88%;
+    margin: 0 auto 0.7rem;
+  }
+</style>

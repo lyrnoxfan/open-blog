@@ -4,10 +4,21 @@
  * Twikoo 挂载时会把 #tcomment 整个替换成自己的 #twikoo，所以样式挂在外层 #comments-box 上，
  * 用 id 前缀压过 Twikoo 自带样式，统一为纸面输入框、藤紫按钮，不依赖 !important。
  */
+import CommentTools from "./CommentTools.astro";
 const isGuest = process.env.GUEST_BUILD === "1";
 ---
 
-<div id="comments-box" data-guest={isGuest ? "" : undefined}>
+<CommentTools />
+<div
+  id="comments-box"
+  data-endpoint={
+    import.meta.env.PUBLIC_TWIKOO_URL || "https://twikoo.example.com"
+  }
+  data-guest={isGuest ? "" : undefined}
+>
+  <div class="mail-wait" role="status">
+    <span aria-hidden="true"></span>正在展开留言…
+  </div>
   <div id="tcomment" aria-busy="true"></div>
 </div>
 
@@ -32,11 +43,14 @@ const isGuest = process.env.GUEST_BUILD === "1";
       "sha384-IBW7zudCCJTS7QlDwegMd4euql+voswEFDtdKV+Hpp4ExxQPsAQOqWMeXsTYZxo5";
     const SRI_CSS =
       "sha384-6Sd/njsr1MT+LmJk6FyhwF6A+kqhXrYoo6xmRz2xGcsYlWjQbwYfCnMhpq63TCgl";
-    // 部署 Twikoo 后端后，把这里改成你的 Workers 地址（见 README）
-    const ENV_ID = "https://twikoo.example.com";
+    // 支持 Worker 完整地址或同源代理路径。
+    const ENV_ID = new URL(
+      document.getElementById("comments-box").dataset.endpoint,
+      location.origin
+    ).href;
     const LANG = "zh-CN";
     const EMPTY_HINT_HTML =
-      '<p class="tk-fallback">留言板一时未能载入，请稍后再来。</p>';
+      '<p class="tk-fallback">暂时无法加载留言。<button type="button">重新加载</button></p>';
 
     function loadStyle(href) {
       return new Promise((resolve, reject) => {
@@ -155,7 +169,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
       const root =
         document.getElementById(CONTAINER_ID) ??
         document.getElementById("twikoo") ??
-        box?.firstElementChild ??
+        box?.querySelector(":scope > :not(.mail-wait)") ??
         null;
       return root && root.isConnected ? root : null;
     }
@@ -170,16 +184,74 @@ const isGuest = process.env.GUEST_BUILD === "1";
         box.appendChild(root);
       }
       root.innerHTML = EMPTY_HINT_HTML;
+      root.querySelector("button").addEventListener("click", () => {
+        const next = document.createElement("div");
+        next.id = CONTAINER_ID;
+        next.setAttribute("aria-busy", "true");
+        root.replaceWith(next);
+        document.querySelector("#comments-box .mail-wait").hidden = false;
+        initTwikoo();
+      });
       reveal(root);
     }
 
     // Twikoo 自己的输入框没有 <label>，Markdown 图标链接也没有可访问名称。
-    // 只补 aria-label / title，不改它的 DOM 结构与样式。
+    // 保留 Twikoo 的挂载节点和原生交互。未设置头像时显示昵称首字。
     function patchA11y(root) {
-      const textarea = root.querySelector("textarea.el-textarea__inner");
-      if (textarea && !textarea.hasAttribute("aria-label")) {
-        textarea.setAttribute("aria-label", "留言内容");
-      }
+      root
+        .querySelectorAll(".tk-comment > .tk-avatar .tk-avatar-img")
+        .forEach(avatar => {
+          const nick = avatar
+            .closest(".tk-comment")
+            .querySelector(":scope > .tk-main .tk-nick")
+            ?.textContent.trim();
+          if (
+            !nick ||
+            avatar.matches("img") ||
+            !avatar.querySelector("svg") ||
+            avatar.querySelector("img")
+          ) {
+            delete avatar.dataset.initial;
+            return;
+          }
+          avatar.dataset.initial = Array.from(nick)[0];
+          avatar.style.setProperty("--tone", String(nick.codePointAt(0) % 4));
+        });
+      root
+        .querySelectorAll(".tk-submit textarea:not([aria-label])")
+        .forEach(field => {
+          field.setAttribute(
+            "aria-label",
+            field.closest(".tk-comment") ? "回复内容" : "留言内容"
+          );
+          const group = field.closest(".tk-textarea");
+          if (group && !group.querySelector(".ink-tools")) {
+            const tools = document.getElementById("comment-format");
+            field.before(tools.content.cloneNode(true));
+            field.addEventListener("input", () => {
+              const hint = group.querySelector(".ink-tools [role=status]");
+              if (hint?.textContent) hint.textContent = "";
+            });
+          }
+        });
+      root
+        .querySelectorAll(".tk-meta-input__item input:not([aria-label])")
+        .forEach(field => {
+          const name = field
+            .closest(".tk-meta-input__item")
+            .querySelector(".tk-input-group__prepend")?.textContent;
+          if (name) field.setAttribute("aria-label", name.trim());
+        });
+      root
+        .querySelectorAll(".tk-comment > .tk-main > .tk-row .tk-action")
+        .forEach(group => {
+          const buttons = group.querySelectorAll("button.tk-action-link");
+          if (buttons.length !== 3) return;
+          buttons.forEach((button, i) => {
+            if (!button.hasAttribute("aria-label") && !button.title)
+              button.setAttribute("aria-label", ["赞同", "不赞同", "回复"][i]);
+          });
+        });
       root.querySelectorAll(".__markdown").forEach(el => {
         if (!el.getAttribute("aria-label")) {
           el.setAttribute("aria-label", "Markdown 语法");
@@ -189,6 +261,7 @@ const isGuest = process.env.GUEST_BUILD === "1";
     }
 
     function reveal(container) {
+      document.querySelector("#comments-box .mail-wait").hidden = true;
       container.classList.add("twikoo-ready");
       container.removeAttribute("aria-busy");
     }
@@ -264,9 +337,63 @@ const isGuest = process.env.GUEST_BUILD === "1";
 </script>
 
 <style>
+  #comments-box {
+    position: relative;
+    margin-block: 1.2rem 2rem;
+    color: var(--ink);
+    --tk-paper: color-mix(in srgb, var(--surface) 68%, var(--paper));
+  }
+  .mail-wait:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 11rem;
+    color: var(--ink-soft);
+    background: var(--tk-paper);
+    border-radius: var(--radius-lg);
+    border: 1px dashed var(--rule-strong);
+    font: 0.9375rem var(--ff-serif);
+  }
+  .mail-wait span {
+    width: 1.7rem;
+    height: 1.18rem;
+    border: 1.5px solid var(--wisteria);
+    border-radius: 0.25rem;
+    background:
+      linear-gradient(
+          34deg,
+          transparent 49%,
+          var(--wisteria) 50% 53%,
+          transparent 54%
+        )
+        left top/51% 59% no-repeat,
+      linear-gradient(
+          -34deg,
+          transparent 49%,
+          var(--wisteria) 50% 53%,
+          transparent 54%
+        )
+        right top/51% 59% no-repeat;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .mail-wait span {
+      animation: deliver 1.7s ease-in-out infinite;
+    }
+  }
+  @keyframes deliver {
+    50% {
+      transform: translateY(-4px) rotate(-7deg);
+    }
+  }
+  .mail-wait:not([hidden]) + :global(div) {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
   #tcomment {
     min-height: 1.5rem;
-    margin-top: 1rem;
     color: var(--ink);
     opacity: 0;
     pointer-events: none;
@@ -277,186 +404,479 @@ const isGuest = process.env.GUEST_BUILD === "1";
     pointer-events: auto;
   }
   #comments-box :global(.tk-fallback) {
-    color: var(--seal);
-    font-size: 0.9rem;
-  }
-
-  /* —— 输入区：一张信笺 —— */
-  #comments-box :global(.tk-submit) {
-    border: 1px solid var(--rule);
+    border: 1px dashed var(--rule-strong);
     border-radius: var(--radius-lg);
     background: var(--surface);
-    padding: 1rem;
-    box-shadow: var(--shadow-sm);
+    text-align: center;
+    padding: 1.5rem;
+    color: var(--ink-soft);
   }
-  #comments-box :global(.el-input__inner),
-  #comments-box :global(.el-textarea__inner) {
-    border-color: var(--rule-strong);
-    border-radius: var(--radius);
-    background-color: var(--paper);
+  #comments-box :global(.tk-fallback button) {
+    min-height: 2.75rem;
+    color: var(--wisteria);
+    margin-inline: 0.5rem;
+    text-decoration: underline;
+  }
+  #comments-box :global(.twikoo) {
     color: var(--ink);
     font-family: var(--ff-sans);
   }
-  #comments-box :global(.el-textarea__inner) {
-    min-height: 7rem;
-    padding: 0.75rem 0.9rem;
-    line-height: 1.8;
+  /* 顶层和回复输入框共用纸张。光标落在任何一栏都能看见边界。 */
+  #comments-box :global(.tk-submit) {
+    border: 1px solid var(--rule);
+    border-top: 2px solid var(--wisteria);
+    background: var(--surface);
+    border-radius: 3px;
+    box-shadow:
+      0 4px 0 -2px var(--paper),
+      0 5px 0 -2px var(--rule-strong);
+    padding: clamp(0.85rem, 2vw, 1.25rem);
+    transition:
+      border-color var(--dur),
+      box-shadow var(--dur);
   }
-  #comments-box :global(.el-input__inner::placeholder),
-  #comments-box :global(.el-textarea__inner::placeholder) {
-    color: var(--ink-faint);
+  #comments-box :global(.tk-submit:focus-within) {
+    border-color: var(--w3);
+    box-shadow:
+      0 0 0 3px var(--wisteria-mist),
+      var(--shadow-sm);
   }
-  #comments-box :global(.el-input__inner:focus),
-  #comments-box :global(.el-textarea__inner:focus) {
-    border-color: var(--wisteria);
-    outline: none;
-    box-shadow: 0 0 0 4px var(--wisteria-soft);
+  #comments-box :global(.tk-submit > .tk-row:first-child) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.875rem;
   }
-  #comments-box :global(.el-input-group__prepend) {
+  #comments-box :global(.tk-submit > .tk-row:first-child > .tk-col) {
+    display: contents;
+  }
+  #comments-box :global(.tk-submit .tk-meta-input) {
+    margin: 0;
+    gap: 0.6rem;
+  }
+  #comments-box :global(.tk-meta-input__item) {
+    align-items: stretch;
+    margin: 0;
+    min-width: 0;
+    flex: 1;
+  }
+  #comments-box :global(.tk-input__inner) {
+    border: 1px solid var(--rule-strong);
+    border-radius: 0.7rem;
+    background: var(--tk-paper);
+    color: var(--ink);
+    min-height: 2.65rem;
+    font: inherit;
+  }
+  #comments-box :global(.tk-meta-input .tk-input__inner) {
+    border-radius: 0 0.7rem 0.7rem 0;
+  }
+  #comments-box :global(.tk-input-group__prepend) {
+    min-height: 2.65rem;
+    display: flex;
+    align-items: center;
+    border-radius: 0.7rem 0 0 0.7rem;
     border-color: var(--rule-strong);
+    color: var(--ink-soft);
+    padding-inline: 0.75rem;
     background: var(--paper-deep);
-    color: var(--ink-soft);
-  }
-  #comments-box :global(.el-input-group--prepend .el-input__inner) {
-    border-radius: 0 var(--radius) var(--radius) 0;
-  }
-  #comments-box :global(.el-input-group__prepend) {
-    border-radius: var(--radius) 0 0 var(--radius);
-  }
-  #comments-box :global(.el-input__count) {
-    background: transparent;
-    color: var(--ink-faint);
-  }
-
-  /* —— 按钮 —— */
-  #comments-box :global(.el-button) {
-    min-height: 2.25rem;
-    border-color: var(--rule-strong);
-    border-radius: 999px;
-    background: var(--surface);
-    padding-inline: 1.1rem;
-    color: var(--ink);
-    font-weight: 500;
-    letter-spacing: 0.06em;
-  }
-  #comments-box :global(.el-button:hover),
-  #comments-box :global(.el-button:focus) {
-    border-color: var(--wisteria);
-    background: var(--surface);
-    color: var(--wisteria);
-  }
-  #comments-box :global(.el-button--primary) {
-    border-color: var(--wisteria);
-    background: var(--wisteria);
-    color: var(--paper);
-  }
-  #comments-box :global(.el-button--primary:hover),
-  #comments-box :global(.el-button--primary:focus) {
-    border-color: var(--wisteria-deep);
-    background: var(--wisteria-deep);
-    color: var(--paper);
-  }
-  #comments-box :global(.el-button--primary.is-disabled),
-  #comments-box :global(.el-button--primary.is-disabled:hover) {
-    border-color: var(--wisteria);
-    background: var(--wisteria);
-    color: var(--paper);
-    opacity: 0.45;
-  }
-
-  /* —— 图标与小字 —— */
-  #comments-box :global(.tk-action-icon),
-  #comments-box :global(.tk-comments-title .tk-icon),
-  #comments-box :global(.tk-action-link) {
-    color: var(--ink-faint);
-  }
-  #comments-box :global(.tk-action-icon svg),
-  #comments-box :global(.tk-icon svg) {
-    fill: currentColor;
-  }
-  #comments-box :global(.tk-action-icon:hover),
-  #comments-box :global(.tk-action-link:hover),
-  #comments-box :global(.tk-comments-title .tk-icon:hover) {
-    color: var(--wisteria);
-  }
-  #comments-box :global(.tk-comments-title) {
-    margin-top: 1.75rem;
-    color: var(--ink);
-    font-family: var(--ff-serif);
-    font-weight: 600;
-  }
-  #comments-box :global(.tk-comments-count) {
-    color: var(--ink-soft);
-  }
-  #comments-box :global(.tk-comments-no) {
-    padding-block: 1.5rem;
-    color: var(--ink-faint);
-    font-family: var(--ff-serif);
+    font-size: 0.8125rem;
     letter-spacing: 0.08em;
   }
-
-  /* —— 评论条目 —— */
-  #comments-box :global(.tk-comment) {
-    margin-top: 1.25rem;
+  #comments-box :global(.tk-submit .tk-textarea) {
+    grid-column: 1/-1;
+    width: 100%;
   }
-  #comments-box :global(.tk-avatar) {
-    border-radius: 999px;
-    background: var(--wisteria-soft);
+  #comments-box :global(.tk-submit .tk-textarea:has(.ink-tools)) {
+    flex-direction: column;
+    min-width: 0;
   }
-  #comments-box :global(.tk-nick),
-  #comments-box :global(.tk-nick-link) {
-    color: var(--ink);
-    font-weight: 600;
+  #comments-box :global(.ink-tools + .tk-textarea__inner) {
+    border-radius: 0 0 0.7rem 0.7rem;
   }
-  #comments-box :global(.tk-tag) {
-    border-color: var(--seal);
-    background: transparent;
-    color: var(--seal);
+  #comments-box :global(.tk-submit .tk-textarea__inner) {
+    min-height: 8.7rem;
+    padding: 0.85rem 1rem 1.85rem;
+    font-size: 1rem;
+    line-height: 1.9rem;
+    background:
+      repeating-linear-gradient(
+          transparent 0 calc(1.9rem - 1px),
+          color-mix(in srgb, var(--rule) 60%, transparent) 0 1.9rem
+        )
+        0 0.85rem,
+      var(--tk-paper);
+    background-attachment: local;
+    resize: vertical;
   }
-  #comments-box :global(.tk-time),
-  #comments-box :global(.tk-extras),
-  #comments-box :global(.tk-footer) {
-    color: var(--ink-faint);
+  #comments-box :global(.tk-input__inner::placeholder) {
+    color: var(--ink-soft);
+    opacity: 1;
   }
-  #comments-box :global(.tk-content) {
-    color: var(--ink);
-    line-height: 1.85;
+  #comments-box :global(.tk-input__inner:focus) {
+    border-color: var(--wisteria);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--wisteria-soft);
   }
-  #comments-box :global(.tk-replies) {
-    border-inline-start: 2px solid var(--wisteria-soft);
-    padding-inline-start: 0.75rem;
-  }
-  #comments-box :global(.tk-content a),
-  #comments-box :global(.tk-expand),
-  #comments-box :global(.tk-footer a) {
-    color: var(--wisteria);
-  }
-  #comments-box :global(.tk-footer) {
-    margin-top: 2rem;
+  #comments-box :global(.tk-input__count) {
+    background: var(--tk-paper);
+    padding: 0 0.3rem;
+    color: var(--ink-soft);
     font-size: 0.75rem;
-    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
   }
-
-  /* 表情按钮、Markdown 标记、默认头像 */
-  #comments-box :global(.OwO .OwO-logo),
-  #comments-box :global(.tk-row-actions-start .tk-action-icon) {
+  #comments-box :global(.tk-submit .tk-row.actions) {
+    margin: 0.65rem 0 0;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  #comments-box :global(.tk-row-actions-start) {
+    margin-right: auto;
+  }
+  #comments-box :global(.tk-submit-action-icon) {
+    color: var(--ink-soft);
+    margin: 0;
+    min-width: 1.6rem;
+    padding: 0.25rem;
+  }
+  #comments-box :global(.tk-button:not(.tk-button--text)) {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2rem;
+    min-height: 2.6rem;
+    font-size: 0.875rem;
+    color: var(--ink-soft);
+    padding: 0 1.2rem;
+    margin: 0;
+    letter-spacing: 0.05em;
+  }
+  #comments-box :global(.tk-button.tk-button--primary) {
+    background: var(--wisteria);
+    color: var(--paper);
+    border-color: var(--wisteria);
+  }
+  #comments-box :global(.tk-button:disabled) {
+    background: var(--wisteria-soft);
+    color: var(--wisteria-deep);
+    border-color: transparent;
+    opacity: 0.85;
+  }
+  #comments-box :global(.tk-button:not(:disabled):hover) {
+    color: var(--paper);
+    background: var(--wisteria-deep);
+    border-color: var(--wisteria-deep);
+  }
+  #comments-box :global(button:focus-visible) {
+    outline: 2px solid var(--wisteria);
+    outline-offset: 3px;
+  }
+  /* 留言目录与对话 */
+  #comments-box :global(.tk-comments-title) {
+    border-bottom: 1px solid var(--rule);
+    margin: 1.8rem 0 0.35rem;
+    padding-bottom: 0.7rem;
+    font: 600 1rem/1.5 var(--ff-serif);
+    flex-wrap: wrap;
+  }
+  #comments-box :global(.tk-comments-count span:first-child) {
+    color: var(--wisteria);
+    font-size: 1.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+  #comments-box :global(.tk-comments-actions) {
+    margin-left: auto;
+  }
+  #comments-box :global(.tk-comments-actions .tk-icon) {
     color: var(--ink-soft);
   }
-  #comments-box :global(.OwO .OwO-logo svg),
-  #comments-box :global(.tk-row-actions-start svg) {
-    fill: currentColor;
+  #comments-box :global(.tk-comments-sort) {
+    gap: 0;
+    background: var(--paper-deep);
+    padding: 0.18rem;
+    border-radius: 1rem;
   }
-  #comments-box :global(.OwO .OwO-logo:hover),
-  #comments-box :global(.tk-row-actions-start .tk-action-icon:hover) {
+  #comments-box :global(.tk-sort-item) {
+    min-height: 1.9rem;
+    padding: 0 0.75rem;
+    font-size: 0.8rem;
+    font-family: var(--ff-sans);
+    font-weight: 500;
+    border-radius: 1.5rem;
+    color: var(--ink-soft);
+  }
+  #comments-box :global(.tk-sort-item.__active) {
+    background: var(--surface);
+    color: var(--wisteria-deep);
+    box-shadow: var(--shadow-sm);
+  }
+  #comments-box :global(.tk-comment) {
+    margin: 0;
+    min-width: 0;
+    padding: 1.25rem 0;
+  }
+  #comments-box :global(.tk-comments-container > .tk-comment) {
+    position: relative;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    margin-top: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    box-shadow: var(--shadow-sm);
+  }
+  #comments-box :global(.tk-comments-container > .tk-comment)::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    height: 3px;
+    background: repeating-linear-gradient(
+      115deg,
+      var(--wisteria) 0 11px,
+      transparent 11px 18px,
+      var(--seal) 18px 29px,
+      transparent 29px 36px
+    );
+    opacity: 0.45;
+  }
+  #comments-box
+    :global(.tk-comments-container > .tk-comment > .tk-main > .tk-content) {
+    margin-block: 0.8rem;
+    letter-spacing: 0.025em;
+    font-family: var(--ff-serif);
+  }
+  #comments-box :global(.tk-footer) {
+    font-size: 0.8125rem;
+  }
+  @media (width <= 520px) {
+    #comments-box :global(.tk-comments-container > .tk-comment) {
+      padding: 1.1rem 0.7rem 0.75rem;
+    }
+    #comments-box :global(.tk-comments-container > .tk-comment > .tk-avatar) {
+      margin-right: 0.55rem;
+    }
+  }
+  #comments-box :global(.tk-avatar) {
+    background: var(--wisteria-soft);
     color: var(--wisteria);
+    border-radius: 50%;
+    margin-right: 0.95rem;
   }
   #comments-box :global(.tk-avatar-img) {
-    color: var(--w3);
+    color: var(--wisteria);
+    border-radius: 50%;
+    overflow: hidden;
   }
   #comments-box :global(.tk-avatar-img svg) {
     fill: currentColor;
   }
-
+  #comments-box :global(.tk-avatar-img[data-initial]) {
+    display: grid;
+    place-items: center;
+    color: var(--wisteria-deep);
+    background: var(--wisteria-soft);
+    filter: hue-rotate(calc(38deg * var(--tone)));
+    font: 600 1rem/1 var(--ff-serif);
+  }
+  #comments-box :global(.tk-avatar-img[data-initial] > .tk-icon) {
+    display: none;
+  }
+  #comments-box :global(.tk-avatar-img[data-initial]::before) {
+    content: attr(data-initial);
+  }
+  #comments-box :global(.tk-replies .tk-avatar-img[data-initial]) {
+    font-size: 0.8rem;
+  }
+  #comments-box :global(.tk-submit .tk-avatar) {
+    margin: 0;
+  }
+  #comments-box :global(.tk-main) {
+    min-width: 0;
+  }
+  #comments-box :global(.tk-main > .tk-row) {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  #comments-box :global(.tk-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.6rem;
+    align-items: baseline;
+    overflow-wrap: anywhere;
+  }
+  #comments-box :global(:is(.tk-nick, .tk-nick-link)) {
+    font: 600 1rem/1.55 var(--ff-serif);
+    color: var(--ink);
+  }
+  #comments-box :global(.tk-tag) {
+    color: var(--seal);
+    background: var(--seal-soft);
+    border-color: transparent;
+  }
+  #comments-box
+    :global(
+      :is(.tk-time, .tk-extras, .tk-footer, .tk-action-link, .tk-action-icon)
+    ) {
+    color: var(--ink-soft);
+  }
+  #comments-box :global(.tk-action) {
+    margin-left: auto;
+  }
+  #comments-box :global(.tk-action-link) {
+    justify-content: center;
+    min-width: 2rem;
+    min-height: 2rem;
+    margin: 0;
+  }
+  #comments-box :global(.tk-action-icon svg) {
+    fill: currentColor;
+  }
+  #comments-box
+    :global(
+      :is(.tk-action-link:hover, .tk-liked, .tk-disliked) .tk-action-icon
+    ),
+  #comments-box
+    :global(:is(.tk-icon, .tk-submit-action-icon, .tk-sort-item):hover) {
+    color: var(--wisteria);
+  }
+  #comments-box :global(.tk-content) {
+    color: var(--ink);
+    line-height: 1.9;
+    overflow-wrap: anywhere;
+    margin: 0.35rem 0;
+  }
+  #comments-box :global(.tk-preview-container) {
+    border: 1px dashed var(--rule-strong);
+    background: var(--tk-paper);
+    border-radius: var(--radius);
+    padding: 0.9rem 1.1rem;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  #comments-box :global(:is(.tk-content, .tk-preview-container) blockquote) {
+    margin: 0.6rem 0;
+    padding: 0.25rem 1rem;
+    background: var(--wisteria-mist);
+    border-left: 2px solid var(--wisteria);
+    border-radius: 0 0.55rem 0.55rem 0;
+    color: var(--ink-soft);
+  }
+  #comments-box
+    :global(:is(.tk-content, .tk-preview-container) :not(pre) > code) {
+    border-radius: 0.32em;
+    background: var(--paper-deep);
+    padding: 0.1em 0.35em;
+    color: var(--wisteria-deep);
+    font: 0.92em var(--ff-mono);
+  }
+  #comments-box :global(.tk-content p) {
+    margin: 0.35rem 0;
+  }
+  #comments-box :global(.tk-replies:has(.tk-comment)) {
+    margin-top: 0.9rem;
+    padding: 0 1rem;
+    border-radius: 0 4px 4px 0;
+    border-left: 2px solid var(--wisteria);
+    background: color-mix(in srgb, var(--wisteria-mist) 65%, var(--surface));
+  }
+  #comments-box :global(.tk-replies .tk-comment) {
+    padding: 0.8rem 0;
+  }
+  #comments-box :global(.tk-replies .tk-comment + .tk-comment) {
+    border-top: 1px solid var(--rule);
+  }
+  #comments-box :global(.tk-replies .tk-content) {
+    font-size: 0.9375rem;
+  }
+  #comments-box :global(.tk-comments-no) {
+    flex-direction: column;
+    text-align: center;
+    padding-block: 1.6rem;
+    color: var(--ink-soft);
+    font-family: var(--ff-serif);
+    letter-spacing: 0.06em;
+  }
+  #comments-box :global(.tk-comments-no::before) {
+    content: "";
+    display: block;
+    width: 1.7rem;
+    height: 1rem;
+    margin: 0 auto 0.85rem;
+    background: var(--w3);
+    clip-path: polygon(
+      0 22%,
+      40% 48%,
+      50% 0,
+      60% 48%,
+      100% 22%,
+      74% 85%,
+      50% 100%,
+      26% 85%
+    );
+  }
+  #comments-box :global(.tk-error) {
+    color: var(--ink-soft);
+    background: var(--surface);
+    border-color: var(--rule);
+  }
+  #comments-box :global(:is(.tk-content, .tk-footer) a),
+  #comments-box :global(.tk-expand) {
+    color: var(--wisteria);
+  }
+  #comments-box :global(.tk-footer) {
+    font-size: 0.75rem;
+    margin-top: 1.6rem;
+  }
+  @media (width < 640px) {
+    #comments-box :global(.tk-submit .tk-meta-input) {
+      flex-direction: column;
+    }
+    #comments-box :global(.tk-input__inner) {
+      font-size: 1rem;
+    }
+    #comments-box :global(.tk-comment .tk-avatar) {
+      margin-right: 0.55rem;
+      width: 2rem;
+      height: 2rem;
+    }
+    #comments-box :global(.tk-replies .tk-avatar) {
+      width: 1.45rem;
+      height: 1.45rem;
+    }
+    #comments-box :global(.tk-replies:has(.tk-comment)) {
+      padding-inline: 0.65rem;
+    }
+    #comments-box :global(.tk-replies .tk-time) {
+      font-size: 0.75rem;
+    }
+    #comments-box :global(.tk-submit > .tk-row:first-child) {
+      gap: 0.6rem;
+    }
+    #comments-box :global(.tk-button:not(.tk-button--text)) {
+      padding-inline: 0.9rem;
+      min-height: 2.75rem;
+    }
+    #comments-box :global(.tk-sort-item) {
+      padding-inline: 0.57rem;
+    }
+    #comments-box :global(.tk-comment .tk-submit) {
+      margin-left: -2.4rem;
+    }
+    #comments-box :global(.tk-comment .tk-submit .tk-avatar) {
+      display: none;
+    }
+    #comments-box :global(.tk-comment .tk-submit .tk-meta-input) {
+      grid-column: 1/-1;
+    }
+  }
+  @media (width < 370px) {
+    #comments-box :global(.tk-comments-title) {
+      gap: 0.45rem;
+      font-size: 0.9375rem;
+    }
+    #comments-box :global(.tk-sort-item) {
+      padding-inline: 0.36rem;
+    }
+  }
   /* 访客分站：即使昵称填博主名，也不露出评论管理齿轮和管理面板 */
   #comments-box[data-guest]
     :global(.tk-comments-title .tk-icon:has(path[d^="M487.4"])),

@@ -17,7 +17,7 @@ const { page } = Astro.props;
     <LinkButton
       disabled={!page.url.prev}
       href={page.url.prev as string}
-      class="btn px-4 select-none"
+      class="page-direction"
       aria-label="前页"
     >
       <IconArrowLeft class="rtl:rotate-180" aria-hidden="true" />
@@ -30,6 +30,7 @@ const { page } = Astro.props;
         id="page-trigger"
         class="page-now"
         title="翻至某页"
+        aria-label={`${page.currentPage} / ${page.lastPage}，跳转页码`}
         aria-haspopup="dialog"
         aria-expanded="false"
         aria-controls="page-jump-popup"
@@ -52,20 +53,26 @@ const { page } = Astro.props;
           <input
             type="number"
             id="page-input"
+            aria-describedby="page-error"
             min="1"
             max={page.lastPage}
             placeholder="页码"
             inputmode="numeric"
           />
-          <button type="button" id="page-go">翻至</button>
+          <button type="button" id="page-go">
+            翻至
+          </button>
         </div>
+        <p id="page-error" role="alert" hidden>
+          请输入 1 到 {page.lastPage} 的整数页码
+        </p>
       </div>
     </div>
 
     <LinkButton
       disabled={!page.url.next}
       href={page.url.next as string}
-      class="btn px-4 select-none"
+      class="page-direction"
       aria-label="后页"
     >
       <span class="max-[360px]:sr-only">后页</span>
@@ -90,46 +97,58 @@ const { page } = Astro.props;
     const input = document.getElementById("page-input");
     const goBtn = document.getElementById("page-go");
 
+    const error = document.getElementById("page-error");
+    const container = document.getElementById("pagination-container");
+    if (!error || !container) return;
+
     // 元素不存在或已绑定则退出（避免视图过渡时重复绑定）
     if (!trigger || !popup || !input || !goBtn || trigger.dataset.bound) return;
     trigger.dataset.bound = "true";
 
+    function clearError() {
+      error.hidden = true;
+      input.removeAttribute("aria-invalid");
+    }
+    input.addEventListener("input", clearError);
+
     const closePopup = (returnFocus = false) => {
       if (popup.classList.contains("hidden")) return;
+      clearError();
       popup.classList.add("hidden");
       trigger.setAttribute("aria-expanded", "false");
       if (returnFocus) trigger.focus();
     };
 
     // 点击页码数字，显示/隐藏输入框
-    trigger.addEventListener("click", e => {
-      e.stopPropagation();
-      const isHidden = popup.classList.contains("hidden");
-      popup.classList.toggle("hidden", !isHidden);
-      trigger.setAttribute("aria-expanded", String(isHidden));
-      if (isHidden) {
-        input.value = currentPage; // 默认填入当前页
-        input.focus();
-        input.select();
-      }
+    trigger.addEventListener("click", () => {
+      if (!popup.classList.contains("hidden")) return closePopup(true);
+      popup.classList.remove("hidden");
+      trigger.setAttribute("aria-expanded", "true");
+      input.value = currentPage;
+      input.focus();
+      input.select();
     });
 
-    // 点击页面其他地方隐藏输入框
     document.addEventListener("click", e => {
-      if (!popup.contains(e.target) && e.target !== trigger) {
-        closePopup();
-      }
+      if (!container.contains(e.target)) closePopup();
     });
-    document.addEventListener("keydown", e => {
-      if (e.key === "Escape") closePopup(true);
+    container.addEventListener("focusout", e => {
+      if (e.relatedTarget && !container.contains(e.relatedTarget)) closePopup();
+    });
+    container.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !e.isComposing) closePopup(true);
     });
 
     // 执行跳转逻辑
     const handleJump = () => {
-      const targetPage = parseInt(input.value);
+      const targetPage = input.valueAsNumber;
 
       // 校验页码范围
-      if (targetPage >= 1 && targetPage <= lastPage) {
+      if (
+        Number.isInteger(targetPage) &&
+        targetPage >= 1 &&
+        targetPage <= lastPage
+      ) {
         // 跳过当前页
         if (targetPage === currentPage) {
           closePopup(true);
@@ -155,11 +174,9 @@ const { page } = Astro.props;
         // 执行跳转
         window.location.href = targetUrl;
       } else {
-        // 错误抖动提示
         input.setAttribute("aria-invalid", "true");
-        setTimeout(() => {
-          input.removeAttribute("aria-invalid");
-        }, 800);
+        error.hidden = false;
+        input.focus();
       }
     };
 
@@ -168,7 +185,7 @@ const { page } = Astro.props;
 
     // 绑定回车键
     input.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
+      if (e.key === "Enter" && !e.isComposing) {
         handleJump();
       }
     });

@@ -1,7 +1,7 @@
 ---
 /**
  * 紫藤：首页顶部垂下的一架花帘。
- * - 每次打开都用新的随机种子在浏览器里长出一架；地址加 ?seed=数字 可复现同一架
+ * - 首页默认展示水彩画，地址加 ?seed=数字 可生成并复现一架互动花帘
  *   （当前种子写在 .wisteria 的 data-seed 上）。
  * - 藤蔓、复叶、花穗全是 SVG，零图片素材；颜色取自令牌 --w0…--w4 / --bud / --vine / --leaf，
  *   昼夜自动切换。
@@ -12,7 +12,7 @@ type Props = { class?: string };
 const { class: className = "" } = Astro.props;
 ---
 
-<div class:list={["wisteria", className]} aria-hidden="true">
+<div hidden class:list={["wisteria", className]} aria-hidden="true">
   <svg class="wisteria-svg" xmlns="http://www.w3.org/2000/svg"></svg>
   <canvas class="wisteria-petals"></canvas>
 </div>
@@ -93,19 +93,18 @@ const { class: className = "" } = Astro.props;
 
   function initWisteria() {
     const root = document.querySelector<HTMLElement>(".wisteria");
-    if (!root || root.dataset.ready) return;
+    // 通过 ?seed=数字 可切换回原有的互动花帘。
+    const param = new URLSearchParams(location.search).get("seed");
+    if (!root || root.dataset.ready || !param || !/^\d{1,10}$/.test(param))
+      return;
+    root.hidden = false;
     root.dataset.ready = "1";
     const svg = root.querySelector<SVGSVGElement>(".wisteria-svg");
     const canvas = root.querySelector<HTMLCanvasElement>(".wisteria-petals");
     if (!svg || !canvas) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // 种子：默认每次随机；?seed=123 可复现
-    const param = new URLSearchParams(location.search).get("seed");
-    const seed =
-      param && /^\d{1,10}$/.test(param)
-        ? Number(param) >>> 0
-        : (Math.random() * 4294967296) >>> 0;
+    const seed = Number(param) >>> 0;
     root.dataset.seed = String(seed);
 
     let W = 0;
@@ -543,27 +542,11 @@ const { class: className = "" } = Astro.props;
 
 <style>
   .wisteria {
-    position: relative;
-    z-index: 0;
-    height: 10.5rem;
-    margin-bottom: -5rem;
+    position: absolute;
+    inset: 0 0 0 50%;
+    mask-image: linear-gradient(to right, transparent, black 25%);
     overflow: hidden;
     touch-action: pan-y;
-    -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 97%);
-    mask-image: linear-gradient(to bottom, #000 40%, transparent 97%);
-  }
-  @media (width >= 640px) {
-    .wisteria {
-      /* 电脑端同样铺满整个顶部：两端长、中间短，不挡标题 */
-      height: 12.5rem;
-      margin-bottom: -5.5rem;
-    }
-  }
-  @media (width >= 1024px) {
-    .wisteria {
-      height: 14rem;
-      margin-bottom: -6rem;
-    }
   }
   /* 摆动的花穗/叶片：逐帧更新 SVG transform 属性，提示浏览器单独合成 */
   .wisteria-svg :global(g.w-sway) {
