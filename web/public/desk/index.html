@@ -2606,6 +2606,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="h2"
+                  aria-label="H2 二级标题"
                   title="二级标题"
                 >
                   H2
@@ -2614,6 +2615,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="h3"
+                  aria-label="H3 三级标题"
                   title="三级标题"
                 >
                   H3
@@ -2622,6 +2624,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="bold"
+                  aria-label="B 加粗"
                   title="加粗（Ctrl / ⌘ + B）"
                   aria-keyshortcuts="Control+B Meta+B"
                 >
@@ -2631,6 +2634,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="quote"
+                  aria-label="引用摘录"
                   title="引用摘录"
                 >
                   “”
@@ -2639,6 +2643,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="code"
+                  aria-label="代码块"
                   title="代码块"
                 >
                   &lt;/&gt;
@@ -2647,6 +2652,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="link"
+                  aria-label="插入链接"
                   title="插入链接（Ctrl / ⌘ + K）"
                   aria-keyshortcuts="Control+K Meta+K"
                 >
@@ -2656,6 +2662,7 @@
                   type="button"
                   class="tool-btn"
                   data-md="hr"
+                  aria-label="分隔线"
                   title="分隔线"
                 >
                   —
@@ -2674,7 +2681,7 @@
                   class="tool-btn"
                   data-md="ordered"
                   title="有序列表"
-                  aria-label="有序列表"
+                  aria-label="1. 有序列表"
                 >
                   1.
                 </button>
@@ -4366,7 +4373,11 @@
           if (session !== state.session) return;
           draw();
           status(
-            (restored ? "已恢复本机草稿" : "已载入") +
+            (restored
+              ? key.startsWith(firstDraft + ":")
+                ? "已恢复本机副本 · 原稿保留"
+                : "已恢复本机草稿"
+              : "已载入") +
               (state.storageReadFailed
                 ? "；本机存储不可读，草稿恢复不可用"
                 : ""),

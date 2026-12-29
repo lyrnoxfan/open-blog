@@ -1093,6 +1093,7 @@ test("editor formatting is reversible and slash templates select their placehold
   const { page, errors } = await setup(t);
   await page.click("#new");
   const body = page.locator("#markdown");
+  assert.equal(await page.getByRole("button", { name: "1. 有序列表" }).count(), 1);
   await body.fill("两行文字\n第二行");
   await body.press("Control+a");
   await page.click('[data-md="quote"]');
