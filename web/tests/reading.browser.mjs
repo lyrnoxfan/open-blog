@@ -505,3 +505,101 @@ test("a stalled comment script frees its retry button and keeps the loaded style
   assert.equal(styles, 1);
   assert.equal(await page.locator("#twikoo-script").count(), 1);
 });
+
+test("shelf filtering stays private, restores a removal in order and fits a short phone", async t => {
+  const page = await readingPage(t, { width: 568, height: 320 });
+  const ids = await page.evaluate(() => {
+    const entries = JSON.parse(
+      document.querySelector("#command-palette").dataset.posts
+    );
+    const marks = entries.map(e => e.id);
+    sessionStorage.setItem(
+      "blog-shelf:main",
+      JSON.stringify({ marks, progress: [] })
+    );
+    return marks;
+  });
+  await page.reload();
+  await page.click("#shelf-open");
+  const shelf = page.locator("#reading-shelf");
+  const input = shelf.locator("input");
+  await input.fill("public ＃fixture");
+  assert.equal(await shelf.locator("li").count(), 1);
+  assert.match(await shelf.locator("h3 mark").first().innerText(), /public/i);
+  assert.ok(
+    await shelf
+      .locator(".scroll")
+      .evaluate(el => el.clientHeight >= 80 && el.scrollWidth <= el.clientWidth)
+  );
+  await shelf.locator(".remove").click();
+  assert.equal(await shelf.locator("li").count(), 0);
+  await shelf.getByRole("button", { name: "撤销" }).click();
+  assert.equal(await shelf.locator("li").count(), 1);
+  assert.deepEqual(
+    await page.evaluate(
+      () => JSON.parse(sessionStorage.getItem("blog-shelf:main")).marks
+    ),
+    ids
+  );
+  await input.fill("nothing matches");
+  assert.ok(await shelf.locator(".empty").isVisible());
+  await input.press("Escape");
+  assert.equal(await shelf.locator("li").count(), ids.length);
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await page.evaluate(() => location.search), "");
+  assert.doesNotMatch(
+    await page.evaluate(() => sessionStorage.getItem("blog-shelf:main")),
+    /public|fixture|nothing/i
+  );
+});
+
+test("resume finds the same paragraph after reflow and clearing its progress survives leaving the page", async t => {
+  const page = await readingPage(t);
+  const layout = async height =>
+    page.evaluate(height => {
+      const article = document.getElementById("article");
+      const blocks = [height, 200, 2600].map((h, i) => {
+        const block = document.createElement("p");
+        block.style.height = h + "px";
+        block.textContent = "private paragraph " + i;
+        return block;
+      });
+      article.replaceChildren(...blocks);
+    }, height);
+  await layout(900);
+  await page.evaluate(() => document.fonts.ready);
+  const block = page.locator("#article > p").nth(1);
+  await block.evaluate(el =>
+    scrollTo({
+      top: scrollY + el.getBoundingClientRect().top + 80,
+      behavior: "instant",
+    })
+  );
+  await page.goto(origin + "/");
+  const stored = await page.evaluate(() =>
+    sessionStorage.getItem("blog-shelf:main")
+  );
+  assert.doesNotMatch(stored, /private|paragraph|fixture|posts/i);
+  const [index, count, ratio] = JSON.parse(stored).progress[0][2];
+  assert.equal(index, 1);
+  assert.equal(count, 3);
+  assert.ok(Math.abs(ratio - 0.4) < 0.02);
+  await page.goto(origin + "/posts/public-fixture/");
+  await layout(1700);
+  await page.evaluate(() => document.fonts.ready);
+  await page.click("#reading-resume");
+  assert.ok(
+    Math.abs(
+      (await block.evaluate(el => el.getBoundingClientRect().top)) + 80
+    ) < 4
+  );
+  // Use the control directly so Playwright doesn't move the page back to the header.
+  await page.evaluate(() => document.getElementById("shelf-open").click());
+  await page.click("#reading-shelf .remove");
+  await page.keyboard.press("Escape");
+  await page.goto(origin + "/");
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("blog-shelf:main")),
+    null
+  );
+});

@@ -495,3 +495,33 @@ test("a failed cover keeps a painted scene until the connection returns", async 
   );
   assert.equal(await img.evaluate(el => getComputedStyle(el).opacity), "1");
 });
+
+test("catalog search supports tag-only terms, literal highlights and keyboard navigation", async t => {
+  const page = await fixturePage(t, { viewport: { width: 320, height: 568 } });
+  await page.goto(origin + "/search/");
+  await page.click('[data-scope="catalog"]');
+  const input = page.locator(".pagefind-ui__search-input");
+  const links = page.locator(".pagefind-ui__result-link");
+  await input.fill("＃Public");
+  assert.equal(await links.count(), 0);
+  await input.fill("public ＃FixtURE");
+  assert.equal(await links.count(), 1);
+  assert.match(await links.locator("mark").first().innerText(), /public/i);
+  assert.match(
+    await page.locator(".match-meta mark").first().innerText(),
+    /fixture/i
+  );
+  await input.dispatchEvent("keydown", { key: "ArrowDown", isComposing: true });
+  assert.ok(await input.evaluate(el => el === document.activeElement));
+  await input.press("ArrowDown");
+  assert.ok(await links.evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.ok(await input.evaluate(el => el === document.activeElement));
+  await input.fill("[.*+");
+  assert.equal(await links.count(), 0);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  );
+});

@@ -65,7 +65,20 @@
   font-variant-numeric: tabular-nums;
   margin: 0.24rem 0 0.54rem;
   color: var(--wisteria);
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.15rem;
   white-space: pre-wrap;
+}
+#pagefind-search .match-meta time {
+  color: var(--ink-soft);
+}
+#pagefind-search .pagefind-ui__result:focus-within::before {
+  color: var(--seal);
+}
+#pagefind-search .pagefind-ui__result-link:focus-visible {
+  outline-offset: 0.35rem;
+  scroll-margin-block: 6rem;
 }
 #pagefind-search .pagefind-ui__results {
   counter-reset: match;

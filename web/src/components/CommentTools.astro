@@ -63,6 +63,38 @@ const tools = [
     ["code", "`"],
   ]);
 
+  function wrapped(field: HTMLTextAreaElement, token: string) {
+    const { selectionStart: start, selectionEnd: end, value } = field;
+    if (
+      start < token.length ||
+      value.slice(start - token.length, start) !== token ||
+      value.slice(end, end + token.length) !== token
+    )
+      return false;
+    // 单个星号不能误拆加粗的双星号。
+    return (
+      token !== "*" ||
+      value[start - 2] !== "*" ||
+      value[end + 1] !== "*" ||
+      (value[start - 3] === "*" && value[end + 2] === "*")
+    );
+  }
+
+  function syncTools(field: HTMLTextAreaElement) {
+    field.parentElement
+      ?.querySelectorAll<HTMLButtonElement>(".ink-tools button")
+      .forEach(button => {
+        const token = marks.get(button.dataset.format!);
+        if (token)
+          button.setAttribute("aria-pressed", String(wrapped(field, token)));
+      });
+  }
+  document.addEventListener("selectionchange", () => {
+    const field = document.activeElement;
+    if (field instanceof HTMLTextAreaElement && box.contains(field))
+      syncTools(field);
+  });
+
   function format(field: HTMLTextAreaElement, kind: string) {
     if (field.readOnly || field.disabled) return;
     const value = field.value;
@@ -74,11 +106,7 @@ const tools = [
       length = selected.length;
     const token = marks.get(kind);
     if (token) {
-      if (
-        start >= token.length &&
-        value.slice(start - token.length, start) === token &&
-        value.slice(end, end + token.length) === token
-      ) {
+      if (wrapped(field, token)) {
         start -= token.length;
         end += token.length;
         replacement = selected;
@@ -91,8 +119,8 @@ const tools = [
       const lines = value.slice(start, end).split("\n");
       const undo = lines.every(s => s.startsWith("> "));
       replacement = lines.map(s => (undo ? s.slice(2) : "> " + s)).join("\n");
-      offset = replacement.length;
-      length = 0;
+      if (length) length = replacement.length;
+      else offset = replacement.length;
     } else if (kind === "link") {
       const text = selected || "链接文字";
       replacement = "[" + text + "](https://)";
@@ -113,9 +141,14 @@ const tools = [
       return;
     }
     hint.textContent = "";
-    field.setRangeText(replacement, start, end, "end");
+    // 原生插入可撤销，同时触发 Twikoo 的字数统计和预览更新。
+    field.setSelectionRange(start, end);
+    if (!document.execCommand?.("insertText", false, replacement)) {
+      field.setRangeText(replacement, start, end, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     field.setSelectionRange(start + offset, start + offset + length);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    syncTools(field);
   }
 
   function tool(e: Event) {
@@ -180,9 +213,12 @@ const tools = [
       background var(--dur),
       color var(--dur);
   }
-  .ink-tools button:is(:hover, :focus-visible) {
+  .ink-tools button:is(:hover, :focus-visible, [aria-pressed="true"]) {
     background: var(--wisteria-soft);
     color: var(--wisteria-deep);
+  }
+  .ink-tools button[aria-pressed="true"] {
+    box-shadow: inset 0 -2px currentColor;
   }
   :global(#comments-box) .ink-tools button svg {
     display: block;

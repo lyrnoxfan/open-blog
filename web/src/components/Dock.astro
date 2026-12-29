@@ -199,6 +199,14 @@ const isGuest = process.env.GUEST_BUILD === "1";
       transform 320ms var(--ease-spring),
       opacity 320ms var(--ease-out);
   }
+  /* 手机软键盘打开时给输入区让位，键盘焦点移到导航后立即恢复。 */
+  :global(
+      body:has(
+        #comments-box :is(textarea, input):focus,
+        #pagefind-search input:focus
+      )
+    )
+    .dock,
   .dock[data-hidden] {
     pointer-events: none;
     transform: translate(-50%, calc(100% + 1.5rem));

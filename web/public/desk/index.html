@@ -2457,6 +2457,9 @@
                     /></svg
                   >导出 Markdown
                 </button>
+                <button type="button" class="chip danger hidden" id="discard">
+                  丢弃本机草稿
+                </button>
                 <button type="button" class="chip danger" id="delete">
                   删除文章
                 </button>
@@ -2703,7 +2706,8 @@
           hiddenLoaded: false,
           visibilityIntent: null,
           filter: "all",
-          newKey: null,
+          local: null,
+          deleting: false,
           slug: null,
           sha: null,
           rawHeader: "",
@@ -2803,59 +2807,87 @@
 
       // Markdown 快捷格式工具栏
       document.querySelectorAll("[data-md]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const ta = $("markdown");
-          if (ta.readOnly) return;
-          const kind = btn.dataset.md;
-          const start = ta.selectionStart ?? ta.value.length;
-          const end = ta.selectionEnd ?? start;
-          const sel = ta.value.slice(start, end);
-          let rep = sel;
-          let cursorOffset = 0;
-          if (kind === "h2") {
-            rep = `## ${sel || "小节标题"}`;
-          } else if (kind === "h3") {
-            rep = `### ${sel || "小标题"}`;
-          } else if (kind === "bold") {
-            rep = `**${sel || "重点字句"}**`;
-            if (!sel) cursorOffset = -2;
-          } else if (kind === "quote") {
-            rep = `> ${sel || "摘录字句"}`;
-          } else if (kind === "code") {
-            rep = `\n\`\`\`\n${sel || ""}\n\`\`\`\n`;
-            if (!sel) cursorOffset = -5;
-          } else if (kind === "link") {
-            rep = `[${sel || "链接文字"}](https://)`;
-            cursorOffset = -1;
-          } else if (kind === "tasks" || kind === "ordered") {
-            const lines = (sel || "待填写").split("\n");
-            rep = lines
-              .map(
-                (line, i) => (kind === "tasks" ? "- [ ] " : i + 1 + ". ") + line
-              )
-              .join("\n");
-            if (start && ta.value[start - 1] !== "\n") rep = "\n" + rep;
-          } else if (kind === "table") {
-            const cell = (sel || "内容")
-              .replaceAll("|", "\\|")
-              .replaceAll("\n", " ");
-            rep = "| 项目 | 说明 |\n| --- | --- |\n| " + cell + " | 待填写 |";
-            if (start && ta.value[start - 1] !== "\n") rep = "\n\n" + rep;
-          } else if (kind === "hr") {
-            rep = `\n\n---\n\n`;
-          }
-          ta.setRangeText(rep, start, end, "end");
-          if (!sel && ["tasks", "ordered", "table"].includes(kind)) {
-            const placeholder = start + rep.lastIndexOf("待填写");
-            ta.setSelectionRange(placeholder, placeholder + 3);
-          } else if (cursorOffset) {
-            const pos = ta.selectionEnd + cursorOffset;
-            ta.setSelectionRange(pos, pos);
-          }
-          ta.focus();
-          ta.dispatchEvent(new Event("input"));
-        });
+        btn.addEventListener("click", () => formatMarkdown(btn.dataset.md));
       });
+      function formatMarkdown(kind, slash = -1) {
+        const ta = $("markdown");
+        if (ta.readOnly) return;
+        let start = slash >= 0 ? slash : ta.selectionStart;
+        let end = ta.selectionEnd;
+        const sel = slash >= 0 ? "" : ta.value.slice(start, end);
+        let rep = sel;
+        let cursorOffset = 0;
+        if (kind === "h2") {
+          rep = `## ${sel || "小节标题"}`;
+        } else if (kind === "h3") {
+          rep = `### ${sel || "小标题"}`;
+        } else if (kind === "bold") {
+          if (
+            sel &&
+            start >= 2 &&
+            ta.value.slice(start - 2, start) === "**" &&
+            ta.value.slice(end, end + 2) === "**"
+          ) {
+            start -= 2;
+            end += 2;
+          } else {
+            rep = `**${sel || "重点字句"}**`;
+          }
+        } else if (kind === "quote") {
+          const lines = (sel || "摘录字句").split("\n");
+          const quoted = lines.every(line => line.startsWith("> "));
+          rep = lines
+            .map(line => (quoted ? line.slice(2) : "> " + line))
+            .join("\n");
+        } else if (kind === "code") {
+          rep = `\n\`\`\`\n${sel || ""}\n\`\`\`\n`;
+          if (!sel) cursorOffset = -5;
+        } else if (kind === "link") {
+          rep = `[${sel || "链接文字"}](https://)`;
+          cursorOffset = -1;
+        } else if (kind === "tasks" || kind === "ordered") {
+          const lines = (sel || "待填写").split("\n");
+          rep = lines
+            .map(
+              (line, i) => (kind === "tasks" ? "- [ ] " : i + 1 + ". ") + line
+            )
+            .join("\n");
+          if (start && ta.value[start - 1] !== "\n") rep = "\n" + rep;
+        } else if (kind === "table") {
+          const cell = (sel || "内容")
+            .replaceAll("|", "\\|")
+            .replaceAll("\n", " ");
+          rep = "| 项目 | 说明 |\n| --- | --- |\n| " + cell + " | 待填写 |";
+          if (start && ta.value[start - 1] !== "\n") rep = "\n\n" + rep;
+        } else if (kind === "hr") {
+          rep = `\n\n---\n\n`;
+        }
+        // 浏览器原生编辑能保留撤销栈。斜杠和模板在同一步替换。
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(start, end);
+        if (!document.execCommand?.("insertText", false, rep)) {
+          ta.setRangeText(rep, start, end, "end");
+          ta.dispatchEvent(new Event("input"));
+        }
+        if (kind === "bold") {
+          const from = start + (rep === sel ? 0 : 2);
+          ta.setSelectionRange(from, from + (sel || "重点字句").length);
+        } else if (kind === "quote" && sel) {
+          ta.setSelectionRange(start, start + rep.length);
+        } else if (!sel && ["h2", "h3", "quote", "link"].includes(kind)) {
+          const from = start + { h2: 3, h3: 4, quote: 2, link: 1 }[kind];
+          ta.setSelectionRange(
+            from,
+            kind === "link" ? from + 4 : start + rep.length
+          );
+        } else if (!sel && ["tasks", "ordered", "table"].includes(kind)) {
+          const placeholder = start + rep.lastIndexOf("待填写");
+          ta.setSelectionRange(placeholder, placeholder + 3);
+        } else if (cursorOffset) {
+          const pos = ta.selectionEnd + cursorOffset;
+          ta.setSelectionRange(pos, pos);
+        }
+      }
 
       function decide(title, detail, action, danger = false) {
         const dialog = $("decision");
@@ -2985,9 +3017,9 @@
           bodyField.readOnly
         )
           return hideMenu();
-        bodyField.setRangeText("", slashAt, slashAt + 1, "end");
+        const start = slashAt;
         hideMenu();
-        commands[selected].click();
+        formatMarkdown(commands[selected].dataset.md, start);
       }
       commands.forEach((command, i) => {
         const item = document.createElement("button");
@@ -3197,7 +3229,12 @@
           "hidden",
           state.loading || !state.existing || !state.sha
         );
-        $("delete").disabled = !!state.saving;
+        const busy = !!(state.saving || state.hiding || state.deleting);
+        $("delete").disabled = busy;
+        $("discard").disabled = busy;
+        $("discard").classList.toggle("hidden", state.loading || !state.local);
+        $("save").disabled = state.loading || busy;
+        $("guesthide").disabled = state.loading || busy;
         $("export-md").disabled = !!state.loading;
         $("save").textContent = state.loading
           ? "载入中"
@@ -3390,20 +3427,19 @@
         } catch {}
         return "blog-draft:post:new";
       }
-      function draftKey() {
-        if (state.slug) return articleKey(state.slug);
-        if (state.newKey) return state.newKey;
-        // 首次实际保存时分配，暂不恢复的草稿保持原样。
-        try {
-          if (localStorage.getItem(firstDraft) === null)
-            return (state.newKey = firstDraft);
-        } catch {}
-        return (state.newKey =
+      // 只允许覆盖当前编辑器恢复过或亲自写入的版本。暂不恢复或另一页已修改时另存。
+      function nextDraftKey() {
+        const key =
+          state.local?.key ||
+          (state.slug ? articleKey(state.slug) : firstDraft);
+        if (localStorage.getItem(key) === (state.local?.raw ?? null))
+          return key;
+        return (
           firstDraft +
           ":" +
-          Date.now() +
-          "-" +
-          Math.random().toString(36).slice(2));
+          (crypto.randomUUID?.() ??
+            Date.now() + "-" + Math.random().toString(36).slice(2))
+        );
       }
 
       // 只在确实有未写入的内容时提醒，正常自动保存不阻止浏览器返回。
@@ -3417,39 +3453,38 @@
         else window.removeEventListener("beforeunload", warnUnsaved);
       }
       function autosave() {
-        if (state.loading) return;
+        if (state.loading || state.deleting) return false;
         try {
-          localStorage.setItem(
-            draftKey(),
-            JSON.stringify({
-              _sha: state.sha,
-              _slug: state.slug || null,
-              _schema: 3,
-              _savedAt: Date.now(),
-              ...Object.fromEntries(
-                fields.map(id => [
-                  id,
-                  id === "guesthide"
-                    ? state.visibilityIntent
-                    : $(id).type === "checkbox"
-                      ? $(id).checked
-                      : $(id).value,
-                ])
-              ),
-            })
-          );
+          const key = nextDraftKey();
+          const raw = JSON.stringify({
+            _sha: state.sha,
+            _slug: state.slug || null,
+            _schema: 3,
+            _savedAt: Date.now(),
+            ...readFields(),
+            guesthide: state.existing ? null : state.visibilityIntent,
+          });
+          localStorage.setItem(key, raw);
+          state.local = { key, raw };
+          $("discard").classList.remove("hidden");
           guardDraft(false);
           if (
             Date.now() >= state.statusUntil ||
             $("status").dataset.local === "pending"
           )
-            status("已保存到本机 · 尚未提交");
+            status(
+              key.startsWith(firstDraft + ":") && state.existing
+                ? "已另存本机副本 · 原草稿保留"
+                : "已保存到本机 · 尚未提交"
+            );
+          return true;
         } catch {
           guardDraft(true);
           status(
             "本机草稿保存失败：存储不可用或已满，请及时提交或导出 Markdown",
             true
           );
+          return false;
         }
       }
       let timer;
@@ -3481,7 +3516,12 @@
           if (id === "markdown") scheduleRender();
           if (id === "title")
             $("edittitle").textContent = $(id).value.trim() || "新文章";
-          if (state.loading) return;
+          if (
+            state.loading ||
+            state.deleting ||
+            (id === "guesthide" && state.existing)
+          )
+            return;
           if (
             !state.saving &&
             !state.hiding &&
@@ -3519,10 +3559,13 @@
           else $(id).value = v[id] ?? "";
       }
       async function api(url, options = {}) {
-        // 只给读取设置时限。提交后网络中断无法判断云端是否已写入，不自动重发。
+        // 中断请求不等于撤回写入。超时后解锁界面，保留现场，不自动重发。
         const controller = new AbortController();
-        const timeout =
-          !options.method && setTimeout(() => controller.abort(), 15000);
+        const writing = !!options.method;
+        const timeout = setTimeout(
+          () => controller.abort(),
+          writing ? 45000 : 15000
+        );
         try {
           const r = await fetch(url, {
             signal: controller.signal,
@@ -3531,7 +3574,12 @@
           });
           return await readApi(r);
         } catch (error) {
-          if (controller.signal.aborted)
+          if (
+            writing &&
+            (controller.signal.aborted || !error.status || error.status >= 500)
+          )
+            error.unknownResult = true;
+          else if (controller.signal.aborted)
             throw Error("读取超时，请检查网络后重试");
           throw error;
         } finally {
@@ -3554,6 +3602,9 @@
               meter.value = Math.round((e.loaded * 100) / e.total);
             else meter.removeAttribute("value");
           };
+          xhr.timeout = 120000;
+          xhr.ontimeout = () =>
+            reject(Error("上传超时，未插入正文，请检查网络"));
           xhr.onerror = xhr.onabort = () => reject(Error("上传中断，请重试"));
           xhr.onload = () => {
             if (!xhr.status) return reject(Error("上传失败"));
@@ -3674,9 +3725,7 @@
         const caret = start + insert.length;
         el.focus();
         el.setSelectionRange(caret, caret);
-        renderTagSuggest();
-        clearTimeout(timer);
-        timer = setTimeout(autosave, 500);
+        el.dispatchEvent(new Event("input"));
       }
       function hideTagSuggest() {
         $("tagsuggest").classList.add("hidden");
@@ -3736,32 +3785,39 @@
       }
 
       // 同时列出旧版「暂不恢复」留下的时间戳副本，只读取新稿的键。
-      function newDrafts() {
+      function localManuscripts() {
         const drafts = [];
+        const known = new Set(state.articles.map(a => a.slug));
         try {
           for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key !== firstDraft && !key?.startsWith(firstDraft + ":"))
-              continue;
+            if (!key?.startsWith("blog-draft:")) continue;
+            const separate = key.startsWith(firstDraft + ":");
             let d;
             try {
               d = JSON.parse(localStorage.getItem(key));
             } catch {
               continue;
             }
-            if (
-              !d ||
-              d._slug ||
-              d._sha ||
-              !(
-                d._schema === 3 ||
-                d.title ||
-                d.markdown ||
-                d.slug ||
-                d.description ||
-                d.tags
+            if (!d || typeof d !== "object") continue;
+            if (d._slug) {
+              // 常规草稿已附在云端行上，仅单列分出的副本和已失去云端行的本机稿。
+              if (typeof d._slug !== "string" || typeof d.markdown !== "string")
+                continue;
+              if (
+                !separate &&
+                (known.has(d._slug) || key !== articleKey(d._slug))
               )
-            )
+                continue;
+            } else if (d._sha || (!separate && key !== firstDraft)) continue;
+            if (!(
+              d._schema === 3 ||
+              d.title ||
+              d.markdown ||
+              d.slug ||
+              d.description ||
+              d.tags
+            ))
               continue;
             drafts.push({
               key,
@@ -3775,6 +3831,7 @@
                       .map(t => t.trim())
                       .filter(Boolean)
                   : [],
+              original: d._slug || null,
               localOnly: true,
               local: true,
               pubDatetime: d.date,
@@ -3791,7 +3848,7 @@
           hidden: isGuestHidden(a.slug),
           localOnly: false,
         }));
-        all.unshift(...newDrafts());
+        all.unshift(...localManuscripts());
         const filters = {
           all: () => true,
           published: a => !a.localOnly && !a.draft,
@@ -3873,7 +3930,9 @@
             const lc = document.createElement("span");
             lc.className = "st local";
             lc.textContent = a.localOnly
-              ? "本机草稿 · 未提交"
+              ? a.original
+                ? "本机副本 · 待核对"
+                : "本机草稿 · 未提交"
               : "有本机草稿 · 待核对";
             top.append(lc);
           }
@@ -3901,7 +3960,11 @@
           }
           if (meta.childElementCount) details.append(meta);
           b.append(bookDate(a.pubDatetime), details);
-          b.onclick = () => (a.localOnly ? fresh(true, a.key) : open(a.slug));
+          b.onclick = () => {
+            if (a.original) open(a.original, a.key);
+            else if (a.localOnly) fresh(true, a.key);
+            else open(a.slug);
+          };
           box.append(b);
         }
         if (!matches.length) {
@@ -3991,7 +4054,7 @@
           return;
         }
         state.hiding = true;
-        box.disabled = true;
+        updateActions();
         const want = box.checked;
         const session = state.session;
         const slug = state.slug;
@@ -3999,9 +4062,11 @@
           status("正在更新访客可见性…");
           const d = await setGuestHidden(slug, want);
           if (session !== state.session) return;
-          if (Array.isArray(d.hidden)) state.hidden = d.hidden;
+          if (!Array.isArray(d.hidden) || d.hidden.includes(slug) !== want)
+            throw Object.assign(Error(), { unknownResult: true });
+          state.hidden = d.hidden;
+          state.hiddenLoaded = true;
           visibility(want);
-          autosave();
           saveCachedList();
           draw();
           status(
@@ -4013,30 +4078,34 @@
           );
         } catch (e) {
           if (session !== state.session) return;
+          if (e.unknownResult) state.hiddenLoaded = false;
           visibility(
-            previousUnknown || !state.hiddenLoaded ? null : !want,
+            previousUnknown || !state.hiddenLoaded ? null : previous,
             previousIntent
           );
-          autosave();
-          status(`访客可见性更新失败：${e.message}`, true);
+          status(
+            e.unknownResult
+              ? "访客可见性更新结果未知，请同步列表核对"
+              : `访客可见性更新失败：${e.message}`,
+            true
+          );
         } finally {
           if (session === state.session) {
             state.hiding = false;
-            box.disabled = false;
+            updateActions();
           }
         }
       };
 
-      function readLocalDraft(key = draftKey()) {
+      function readLocalDraft(key, slug) {
         state.storageReadFailed = false;
         try {
           const raw = localStorage.getItem(key);
           if (!raw) return null;
           const v = JSON.parse(raw);
           if (!v || typeof v !== "object") return null;
-          if ("_slug" in v && (v._slug || null) !== (state.slug || null))
-            return null;
-          return v;
+          if ("_slug" in v && (v._slug || null) !== slug) return null;
+          return { key, raw, data: v };
         } catch {
           state.storageReadFailed = true;
           status("本机草稿读取失败，仍可编辑；请及时提交或导出 Markdown", true);
@@ -4050,10 +4119,11 @@
             if ($(id).type === "checkbox") $(id).checked = v[id];
             else $(id).value = v[id];
           }
-        visibility(
-          typeof v.guesthide === "boolean" ? v.guesthide : null,
-          typeof v.guesthide === "boolean" ? v.guesthide : null
-        );
+        // 已有稿件的可见性独立提交，不能让旧草稿重放之前的公开选择。
+        if (!state.existing) {
+          const intent = typeof v.guesthide === "boolean" ? v.guesthide : null;
+          visibility(intent, intent);
+        }
         render($("markdown").value);
         updateCount();
         $("edittitle").textContent =
@@ -4062,10 +4132,11 @@
         return true;
       }
 
-      async function open(slug) {
+      async function open(slug, key = articleKey(slug)) {
         flushAutosave();
         const session = ++state.session;
         resetPendingControls();
+        state.local = null;
         state.loading = true;
         $("save").disabled = true;
         const prev = {
@@ -4098,7 +4169,8 @@
           parse(d.content);
           $("edittitle").textContent = $("title").value.trim() || d.slug;
           let restored = false;
-          const local = readLocalDraft();
+          const draft = readLocalDraft(key, slug);
+          const local = draft?.data;
           if (
             local &&
             (await decide(
@@ -4110,6 +4182,7 @@
             ))
           ) {
             if (session !== state.session) return;
+            state.local = { key, raw: draft.raw };
             restored = applyLocalDraft(local, d.slug);
             if (restored) state.sha = local._sha || null;
           }
@@ -4124,6 +4197,30 @@
           );
         } catch (e) {
           if (session !== state.session) return;
+          const draft = readLocalDraft(key, slug);
+          if (draft && e.status !== 401 && e.status !== 403) {
+            const copy = await decide(
+              "暂时无法载入原文",
+              "可以将本机草稿的正文和常用属性复制到一篇新稿。副本默认对访客隐藏，原稿不变。原文中的自定义属性需联网后核对。",
+              "打开副本"
+            );
+            if (session !== state.session) return;
+            if (copy) {
+              fresh(false);
+              applyLocalDraft(
+                {
+                  ...draft.data,
+                  slug: "",
+                  draft: true,
+                  guesthide: true,
+                  pinned: false,
+                },
+                slug
+              );
+              status("已打开本机副本 · 请另存或导出 Markdown");
+              return;
+            }
+          }
           const { form, title, ...prevState } = prev;
           Object.assign(state, prevState);
           writeFields(form);
@@ -4149,7 +4246,7 @@
           !state.existing && !$("view-edit").classList.contains("hidden");
         flushAutosave();
         state.slug = null;
-        state.newKey = null;
+        state.local = null;
         state.sha = null;
         state.rawHeader = "";
         state.metadata = {};
@@ -4170,9 +4267,11 @@
         showEdit();
         status("新文章（尚未提交）");
         if (!offerRestore || wasEditingNew) return;
-        const key = requestedKey || newDrafts()[0]?.key;
+        const key =
+          requestedKey || localManuscripts().find(d => !d.original)?.key;
         if (!key) return;
-        const local = readLocalDraft(key);
+        const draft = readLocalDraft(key, null);
+        const local = draft?.data;
         if (!local) {
           if (requestedKey) {
             showList();
@@ -4189,7 +4288,7 @@
         );
         if (session !== state.session) return;
         if (restore) {
-          state.newKey = key;
+          state.local = { key, raw: draft.raw };
           applyLocalDraft(local, "新文章");
           status("已恢复本机草稿（尚未提交）");
         } else if (requestedKey) showList();
@@ -4211,14 +4310,53 @@
         $("save").disabled = false;
         $("guesthide").disabled = false;
       }
-      function removeDraft(key) {
+      function removeDraft(local = state.local) {
+        if (!local) return true;
+        const { key, raw } = local;
         try {
+          if (localStorage.getItem(key) !== raw) return false;
           localStorage.removeItem(key);
-        } catch {}
+          if (state.local === local) state.local = null;
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      $("discard").onclick = async () => {
+        flushAutosave();
+        const session = state.session;
+        const local = state.local;
+        if (
+          !local ||
+          state.draftAtRisk ||
+          !(await decide(
+            "丢弃本机草稿",
+            "当前草稿及未提交的修改会从本机删除。云端文章和其他副本将保留。",
+            "丢弃草稿",
+            true
+          )) ||
+          session !== state.session
+        )
+          return;
+        if (state.draftAtRisk || local !== state.local || !removeDraft(local))
+          return status("草稿已变更或存储不可用，未删除，请返回列表核对", true);
+        showList();
+        setPill("已丢弃本机草稿");
+      };
+      function uncertainSave() {
+        clearAutosave();
+        const kept = autosave();
+        status(
+          kept
+            ? "提交结果未知，本机草稿已保留，请同步列表核对"
+            : "提交结果未知，本机草稿保存失败，请立即导出 Markdown 后核对云端",
+          true
+        );
       }
 
       $("save").onclick = async () => {
-        if (state.saving || state.hiding || state.loading) return;
+        if (state.saving || state.hiding || state.loading || state.deleting)
+          return;
         const slug = $("slug").value.trim();
         const needsVisibility =
           !state.existing && typeof state.visibilityIntent !== "boolean";
@@ -4245,7 +4383,6 @@
         const oldSlug = state.slug;
         const renamed = oldSlug && oldSlug !== slug;
         const creating = !state.sha || renamed;
-        const oldKey = draftKey();
         const sent = snapshot();
         let payload;
         try {
@@ -4281,14 +4418,14 @@
             !/^[0-9a-f]{40}$/i.test(result.sha) ||
             ("hidden" in result && !Array.isArray(result.hidden))
           ) {
-            autosave();
-            status("提交结果未知，本机草稿已保留，请同步列表核对", true);
-            return;
+            return uncertainSave();
           }
           const dirty = snapshot() !== sent;
           clearAutosave();
           guardDraft(false);
-          removeDraft(oldKey);
+          const prior = state.local;
+          if (!dirty) removeDraft();
+          if (!dirty || slug !== oldSlug) state.local = null;
           state.slug = slug;
           state.sha = result.sha;
           state.existing = true;
@@ -4296,17 +4433,12 @@
           state.rawHeader = saved.header;
           state.metadata = saved.data;
           state.wasDraft = saved.data.draft === true;
-          if (Array.isArray(result.hidden)) state.hidden = result.hidden;
-          if (!dirty) {
-            parse(payload.content);
-            visibility(
-              Array.isArray(result.hidden)
-                ? isGuestHidden(slug)
-                : state.hiddenLoaded
-                  ? isGuestHidden(slug)
-                  : null
-            );
+          if (Array.isArray(result.hidden)) {
+            state.hidden = result.hidden;
+            state.hiddenLoaded = true;
           }
+          if (!dirty) parse(payload.content);
+          visibility(state.hiddenLoaded ? isGuestHidden(slug) : null);
           state.articles = state.articles.filter(
             a => a.slug !== slug && a.slug !== oldSlug
           );
@@ -4326,8 +4458,15 @@
           ].sort();
           saveCachedList();
           if (dirty) {
-            autosave();
-            status("已提交；提交期间的新改动尚未保存", true);
+            if (autosave()) {
+              if (prior && slug !== oldSlug && prior.key !== state.local.key) {
+                removeDraft(prior);
+              }
+              status(
+                "已提交；提交期间的新改动尚未保存到云端，已保留本机草稿",
+                true
+              );
+            }
           } else {
             showList();
             setPill("✓ 已提交，等待部署结果");
@@ -4337,9 +4476,8 @@
             setPill(`${slug} 提交失败：${e.message}`, "err");
             return;
           }
-          if (e.status === 409 || e.unknownResult) autosave();
-          if (e.unknownResult)
-            return status("提交结果未知，本机草稿已保留，请同步列表核对", true);
+          if (e.unknownResult) return uncertainSave();
+          if (e.status === 409 && !autosave()) return;
           status(
             e.status === 409
               ? !creating
@@ -4364,7 +4502,10 @@
           !state.sha ||
           !(await decide(
             "删除文章",
-            `确定删除 ${state.slug}？此操作会提交到 GitHub。`,
+            `确定删除 ${state.slug}？此操作会提交到 GitHub。` +
+              (state.local || state.draftAtRisk
+                ? "当前本机草稿也将移除。若只想放弃修改，请取消后选择「丢弃本机草稿」。"
+                : ""),
             "确认删除",
             true
           )) ||
@@ -4372,7 +4513,20 @@
         )
           return;
         const session = state.session;
-        const deletedKey = draftKey();
+        flushAutosave();
+        if (state.saving || state.hiding || state.deleting) return;
+        if (state.draftAtRisk)
+          return status(
+            "本机草稿保存失败，尚未删除文章，请先导出 Markdown",
+            true
+          );
+        state.deleting = true;
+        $("back").disabled = true;
+        $("formcard").inert = true;
+        document.querySelector(".studio-sheet").inert = true;
+        lockEditor(true);
+        updateActions();
+        status("正在删除文章…");
         try {
           const result = await api("/api/admin/articles", {
             method: "DELETE",
@@ -4380,27 +4534,37 @@
             body: JSON.stringify({ slug: state.slug, sha: state.sha }),
           });
           if (session !== state.session) return;
-          clearAutosave();
-          guardDraft(false);
-          removeDraft(deletedKey);
+          if (result?.ok !== true)
+            throw Object.assign(Error(), { unknownResult: true });
+          removeDraft();
           const deletedSlug = state.slug;
           state.articles = state.articles.filter(a => a.slug !== deletedSlug);
           state.hidden = Array.isArray(result?.hidden)
             ? result.hidden
             : (state.hidden || []).filter(s => s !== deletedSlug);
           saveCachedList();
-          fresh(false);
           showList();
           setPill("✓ 已删除并提交");
         } catch (e) {
           if (session !== state.session) return;
-          status(e.message, true);
+          status(
+            e.unknownResult ? "删除结果未知，请同步列表核对" : e.message,
+            true
+          );
+        } finally {
+          state.deleting = false;
+          $("back").disabled = false;
+          $("formcard").inert = false;
+          document.querySelector(".studio-sheet").inert = false;
+          lockEditor(false);
+          updateActions();
         }
       };
 
       function stillHere(session) {
         if (
           session === state.session &&
+          !state.deleting &&
           !$("view-edit").classList.contains("hidden")
         )
           return true;

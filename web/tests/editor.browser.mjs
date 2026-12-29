@@ -171,6 +171,7 @@ test("late save caches only the sent draft and retains newer local fields", asyn
   await page.fill("#tags", "sent");
   await page.click("#save");
   const route = await sent;
+  assert.ok(await page.isDisabled("#guesthide"));
   await page.fill("#title", "Unsaved title");
   await page.fill("#tags", "local");
   await page.uncheck("#draft");
@@ -178,6 +179,7 @@ test("late save caches only the sent draft and retains newer local fields", asyn
   await json(route, { sha: A2, hidden: [] });
   await page.waitForSelector("#save:enabled");
   assert.equal(await page.textContent("#save"), "发布文章");
+  assert.ok(await page.isEnabled("#guesthide"));
   await page.click("#mode");
   await page.click("#back");
   const [cache, draft] = await page.evaluate(() =>
@@ -889,4 +891,224 @@ test("stalled list reads unlock sync and leave cached manuscripts usable", async
     .locator("#syncpill")
     .filter({ hasText: "全部已同步" })
     .waitFor({ timeout: 3000 });
+});
+
+test("declining a saved article draft keeps its contents and lists a separate local version", async t => {
+  const { page, errors } = await setup(t);
+  await page.evaluate(
+    sha =>
+      localStorage.setItem(
+        "blog-draft:post-a",
+        JSON.stringify({ _slug: "post-a", _sha: sha, markdown: "previous" })
+      ),
+    A1
+  );
+  await open(page, "Post A", "A OLD BODY");
+  await page.fill("#title", "Alternate version");
+  await page.fill("#markdown", "first edit");
+  await page.keyboard.press("Control+s");
+  await page.fill("#markdown", "second edit");
+  await page.click("#back");
+  await page.reload();
+  await page.click("[data-filter=local]");
+  assert.equal(await page.locator(".post").count(), 2);
+  assert.match(
+    await page.getByRole("button", { name: /Alternate version/ }).innerText(),
+    /本机副本/
+  );
+  const { original, copies } = await page.evaluate(() => ({
+    original: JSON.parse(localStorage.getItem("blog-draft:post-a")),
+    copies: Object.keys(localStorage)
+      .filter(k => k.startsWith("blog-draft:new:"))
+      .map(k => JSON.parse(localStorage.getItem(k))),
+  }));
+  assert.equal(original.markdown, "previous");
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0].markdown, "second edit");
+  assert.equal(copies[0]._slug, "post-a");
+  assert.equal(copies[0]._sha, A1);
+  assert.deepEqual(errors, []);
+});
+
+test("a restored draft cannot replay a stale guest setting or erase another tab's work on submit", async t => {
+  let release;
+  const sent = new Promise(resolve => (release = resolve));
+  const { page } = await setup(
+    t,
+    async (route, u) => {
+      if (route.request().method() === "PUT") {
+        release(route);
+        return true;
+      }
+      if (u.pathname === "/api/admin/guest-hidden") {
+        await json(route, { hidden: ["post-a"] });
+        return true;
+      }
+    },
+    { acceptDraft: true }
+  );
+  await page.click("#sync");
+  await page.locator("#syncpill").filter({ hasText: "全部已同步" }).waitFor();
+  await page.evaluate(
+    sha =>
+      localStorage.setItem(
+        "blog-draft:post-a",
+        JSON.stringify({
+          _slug: "post-a",
+          _sha: sha,
+          guesthide: false,
+          markdown: "recover this",
+        })
+      ),
+    A1
+  );
+  await open(page, "Post A", "recover this");
+  assert.equal(await page.isChecked("#guesthide"), true);
+  await page.click("#save");
+  const route = await sent;
+  assert.equal(Object.hasOwn(route.request().postDataJSON(), "hidden"), false);
+  const other = JSON.stringify({
+    _slug: "post-a",
+    _sha: A1,
+    markdown: "other tab",
+  });
+  await page.evaluate(
+    raw => localStorage.setItem("blog-draft:post-a", raw),
+    other
+  );
+  await json(route, { ok: true, sha: A2, hidden: ["post-a"] });
+  await page.locator("#view-list").waitFor();
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("blog-draft:post-a")),
+    other
+  );
+});
+
+test("offline copies start as private new drafts and discarding one never touches the original", async t => {
+  const writes = [];
+  const { page } = await setup(
+    t,
+    async (route, u) => {
+      if (route.request().method() !== "GET") writes.push(u.pathname);
+      if (u.searchParams.has("slug")) {
+        await route.abort("internetdisconnected");
+        return true;
+      }
+    },
+    { acceptDraft: true }
+  );
+  const local = JSON.stringify({
+    _slug: "post-a",
+    _sha: A1,
+    slug: "post-a",
+    title: "Original",
+    markdown: "rescue me",
+    draft: false,
+    guesthide: false,
+  });
+  await page.evaluate(
+    raw => localStorage.setItem("blog-draft:post-a", raw),
+    local
+  );
+  await open(page, "Post A", "rescue me");
+  assert.equal(await page.inputValue("#slug"), "");
+  assert.ok(await page.isChecked("#guesthide"));
+  assert.ok(await page.isChecked("#draft"));
+  await page.keyboard.press("Control+s");
+  await page.click("#fold-meta");
+  await page.click("#discard");
+  await page.click("#decline");
+  assert.equal(await page.inputValue("#markdown"), "rescue me");
+  await page.click("#discard");
+  await page.click("#approve");
+  await page.locator("#view-list").waitFor();
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("blog-draft:new")),
+    null
+  );
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("blog-draft:post-a")),
+    local
+  );
+  assert.deepEqual(writes, []);
+});
+
+test("a pending delete locks editing until a confirmed result, an incomplete response keeps the draft", async t => {
+  let release;
+  const sent = new Promise(resolve => (release = resolve));
+  const { page } = await setup(t, async route => {
+    if (route.request().method() === "DELETE") {
+      release(route);
+      return true;
+    }
+  });
+  await open(page, "Post A", "A OLD BODY");
+  await page.fill("#markdown", "do not lose me");
+  await page.click("#fold-meta");
+  await page.click("#delete");
+  await page.click("#approve");
+  const route = await sent;
+  assert.ok(await page.isDisabled("#save"));
+  assert.ok(await page.isDisabled("#back"));
+  assert.ok(!(await page.isEditable("#markdown")));
+  await json(route, {});
+  await page.locator("#status").filter({ hasText: "删除结果未知" }).waitFor();
+  assert.ok(await page.isEnabled("#save"));
+  assert.ok(await page.isEditable("#markdown"));
+  assert.equal(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("blog-draft:post-a")).markdown
+    ),
+    "do not lose me"
+  );
+});
+
+test("a stalled submit unlocks without retrying and never claims an unwritable draft was kept", async t => {
+  let writes = 0;
+  const { page } = await setup(
+    t,
+    async route => {
+      if (route.request().method() === "PUT") {
+        writes++;
+        return true;
+      }
+    },
+    { storage: "quota" }
+  );
+  await open(page, "Post A", "A OLD BODY");
+  await page.clock.install();
+  await page.fill("#markdown", "only in memory");
+  await page.click("#save");
+  await page.clock.fastForward(46000);
+  await page
+    .locator("#status")
+    .filter({ hasText: "提交结果未知，本机草稿保存失败" })
+    .waitFor({ timeout: 3000 });
+  assert.equal(writes, 1);
+  assert.ok(await page.isEnabled("#save"));
+  assert.equal(await page.inputValue("#markdown"), "only in memory");
+});
+
+test("editor formatting is reversible and slash templates select their placeholder", async t => {
+  const { page, errors } = await setup(t);
+  await page.click("#new");
+  const body = page.locator("#markdown");
+  await body.fill("两行文字\n第二行");
+  await body.press("Control+a");
+  await page.click('[data-md="quote"]');
+  assert.equal(await body.inputValue(), "> 两行文字\n> 第二行");
+  await body.press("Control+z");
+  assert.equal(await body.inputValue(), "两行文字\n第二行");
+  await body.press("Control+a");
+  await body.press("Control+b");
+  assert.equal(await body.inputValue(), "**两行文字\n第二行**");
+  await body.press("Control+b");
+  assert.equal(await body.inputValue(), "两行文字\n第二行");
+  await body.fill("");
+  await body.press("/");
+  await body.press("Enter");
+  assert.equal(await body.inputValue(), "## 小节标题");
+  await page.keyboard.insertText("开篇");
+  assert.equal(await body.inputValue(), "## 开篇");
+  assert.deepEqual(errors, []);
 });
